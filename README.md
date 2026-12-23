@@ -16,5 +16,6 @@ Correr en local:
 ## Límites conocidos
 - Sin radar: marca tormentas con rayos, no lloviznas. Medido contra radar en el noreste, el infrarrojo solo
   daba más de 80 % de falsas alarmas; por eso se exige que haya rayos cerca.
-- Los avisos funcionan con la app abierta. Con la app cerrada hace falta un servidor de Web Push.
+- Los avisos con la app cerrada son para uso personal: la app genera un código que se guarda como secreto
+  `AVISOS` del repositorio, y `avisos/enviar.js` los manda en cada actualización. Dependen de la puntualidad del cron de GitHub.
 - Radares del SMN: requieren autorización. Al tenerla, reemplazan a `rain` en `build.py`.

@@ -30,6 +30,12 @@ jobs:
         with: {path: web/data/smn.json, key: "smn-${{ github.run_id }}", restore-keys: smn-}
       - run: pip install -r collector/requirements.txt
       - run: python collector/build.py
+      - run: npm ci --prefix avisos --no-audit --no-fund
+      - uses: actions/cache@v4
+        with: {path: avisos/enviados.json, key: "enviados-${{ github.run_id }}", restore-keys: enviados-}
+      - run: node avisos/enviar.js
+        env: {AVISOS: "${{ secrets.AVISOS }}"}
+        continue-on-error: true  # si fallan los avisos, los datos se publican igual
       - uses: actions/upload-pages-artifact@v3
         with: {path: web}
       - uses: actions/deploy-pages@v4

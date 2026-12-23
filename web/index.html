@@ -78,7 +78,10 @@ summary{min-height:32px;font-weight:500;cursor:pointer}details p{margin-top:8px}
 <label for="a1">Avisarme si viene<select id="a1"><option value="1">cualquier tormenta</option><option value="30">solo tormenta fuerte</option></select></label>
 <label for="a2">Con anticipación de<select id="a2"><option value="30">30 minutos</option><option value="60" selected>1 hora</option><option value="90">1 hora y media</option></select></label>
 <label for="a3">No molestar de 23 a 7<input id="a3" type="checkbox" checked></label>
-<button class="go" id="on">Activar avisos</button><p class="soft" id="an">Vigila tus lugares guardados mientras la app está abierta.</p></section>
+<button class="go" id="on">Activar avisos</button><p class="soft" id="an">Vigila tus lugares guardados mientras la app está abierta.</p>
+<details><summary>Avisos con la app cerrada (uso personal)</summary>
+<p class="soft">Hace falta ser dueño del repositorio en GitHub. Generá el código en el celular que va a recibir los avisos y guardalo en GitHub, en <a href="https://github.com/Julianmmz/seviene/settings/secrets/actions/new" style="color:inherit">un secreto nuevo</a> llamado <b>AVISOS</b>. No lo compartas: incluye tus lugares.</p>
+<button class="go" id="gen">Generar código</button><textarea id="cod" readonly hidden aria-label="Código de avisos" rows="3" style="width:100%;font-size:16px"></textarea><button class="go" id="cop" hidden>Copiar código</button><p class="soft" id="gm" aria-live="polite"></p></details></section>
 <section><details><summary>De dónde salen los datos</summary>
 <p class="soft"><b>Tormentas:</b> nubes muy frías con rayos, vistas por el satélite GOES-19 (NOAA) cada 10 minutos, y proyectadas según cómo se vienen moviendo. No es radar: puede no ver lloviznas ni lluvias sin rayos.</p>
 <p class="soft"><b>Lluvia por hora:</b> modelo WRF del Servicio Meteorológico Nacional (CC BY 2.5 AR), datos procesados. Corrida: <span id="run"></span>.</p>
@@ -87,4 +90,5 @@ summary{min-height:32px;font-weight:500;cursor:pointer}details p{margin-top:8px}
 <div id="mapw"><div id="map"></div><div id="key"><span><i></i>Tormenta</span><span><i class="z"></i>Rayos</span></div>
 <div id="play"><button class="ib" id="pl" aria-label="Reproducir"><svg viewBox="0 0 24 24"><path id="pi" d="M8 5l11 7-11 7z"/></svg></button><div><output id="po" for="ps"></output><input id="ps" type="range" min="0" max="18" value="6" aria-label="Momento del mapa"></div></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="logica.js"></script>
 <script src="app.js"></script></body></html>

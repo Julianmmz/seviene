@@ -1,12 +1,6 @@
 {
-const $ = i => document.getElementById(i), TZ = 'America/Argentina/Buenos_Aires';
-const hm = d => new Intl.DateTimeFormat('es-AR', {timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).format(d);
-const hourOf = d => +new Intl.DateTimeFormat('en-GB', {timeZone: TZ, hour: '2-digit', hourCycle: 'h23'}).format(d);
-const dayKey = d => new Intl.DateTimeFormat('en-CA', {timeZone: TZ}).format(d);
-const weekday = d => new Intl.DateTimeFormat('es-AR', {timeZone: TZ, weekday: 'long'}).format(d);
+const $ = i => document.getElementById(i), {hm, hourOf, weekday, mm, merc, STALE} = Logica;
 const store = {get(k, d) { try { return JSON.parse(localStorage.getItem('seviene-' + k)) ?? d } catch { return d } }, set(k, v) { try { localStorage.setItem('seviene-' + k, JSON.stringify(v)) } catch {} }};
-const mm = c => 2 ** (c / 30) - 1, merc = a => Math.asinh(Math.tan(a * Math.PI / 180));
-const STALE = 45; // minutos: más viejo que esto ya no es "ahora"
 const CITIES = [['Buenos Aires', -34.61, -58.44], ['Rosario', -32.95, -60.65], ['Córdoba', -31.42, -64.18], ['Mendoza', -32.89, -68.85], ['Tucumán', -26.83, -65.2], ['Salta', -24.79, -65.41], ['Santa Fe', -31.63, -60.7], ['Resistencia', -27.45, -58.99], ['Posadas', -27.37, -55.9], ['Mar del Plata', -38, -57.56], ['Bahía Blanca', -38.72, -62.27], ['Neuquén', -38.95, -68.06], ['Santa Rosa', -36.62, -64.29], ['Bariloche', -41.13, -71.31], ['Comodoro Rivadavia', -45.86, -67.48], ['Río Gallegos', -51.62, -69.22], ['Ushuaia', -54.8, -68.3], ['San Juan', -31.54, -68.53], ['La Rioja', -29.41, -66.86], ['Paraná', -31.73, -60.53]]
   .map(([n, a, o]) => ({n, a, o}));
 let D, M, places = [], favs = store.get('lugares', CITIES.slice(0, 4)), P = store.get('actual', favs[0] || CITIES[0]), fi = 6, timer, overlay, pin, marks, sel = 0, alerted = {};
@@ -39,56 +33,10 @@ async function load() {
   m.code = await pixels(m.png, m.w, m.h * m.hours); delete m.png;
   d.time = new Date(d.time); m.start = new Date(m.start);
   D?.frames.forEach(f => URL.revokeObjectURL(f.url));
-  D = d; M = m;
+  D = d; M = m; ({look, say, due, now, stale, cell} = Logica.con(D, M));
 }
-const age = () => (Date.now() - D.time) / 6e4, stale = () => age() > STALE;
-const now = () => stale() ? D.time : new Date(); // con datos viejos todo se cuenta desde la hora de la imagen
-const cell = (a, o, w, h) => { const [s, l, n, e] = D.bounds; return [Math.floor((o - l) / (e - l) * w), Math.floor((merc(n) - merc(a)) / (merc(n) - merc(s)) * h)] };
 
-// ---------- qué pasa en un lugar ----------
-function look(p) {
-  const [x, y] = cell(p.a, p.o, D.w, D.h), out = {in: x > 1 && y > 1 && x < D.w - 2 && y < D.h - 2, tl: [], hrs: []};
-  if (!out.in) return out;
-  const off = stale() ? 0 : Math.max(0, age());
-  for (const f of D.frames) {
-    if (f.t < 0) continue;
-    let v = 0; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) v = Math.max(v, f.code[(y + j) * D.w + x + i]);
-    if (f.t - off > -10) out.tl.push({t: Math.max(0, Math.round(f.t - off)), v: mm(v)});
-  }
-  const hit = out.tl.findIndex(q => q.v >= 1);
-  if (hit >= 0) {
-    const end = out.tl.findIndex((q, i) => i > hit && q.v < 1);
-    Object.assign(out, {arrive: out.tl[hit].t, end: end < 0 ? null : out.tl[end].t, peak: Math.max(...out.tl.slice(hit, end < 0 ? undefined : end).map(q => q.v))});
-  } else { // la tormenta más cercana, hasta 150 km
-    const f0 = D.frames.find(f => f.t === 0).code, k = (D.bounds[3] - D.bounds[1]) / D.w * 111.32 * Math.cos(p.a * Math.PI / 180), R = Math.ceil(150 / k); let best = 150;
-    for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) {
-      const X = x + i, Y = y + j, d = Math.hypot(i, j) * k;
-      if (d < best && X >= 0 && Y >= 0 && X < D.w && Y < D.h && f0[Y * D.w + X] >= 30) { best = d; out.near = {km: Math.max(5, Math.round(d / 5) * 5), dir: compass(i, -j)} }
-    }
-  }
-  const s = D.motion, mi = Math.min(s.cols - 1, x / s.step | 0) + s.cols * Math.min(s.e.length / s.cols - 1, y / s.step | 0), e = s.e[mi], n = s.n[mi];
-  if (Math.hypot(e, n) > 8) out.from = compass(-e, -n);
-  const [mx, my] = cell(p.a, p.o, M.w, M.h), h0 = Math.max(0, Math.floor((now() - M.start) / 36e5));
-  for (let i = h0; i < M.hours; i++) out.hrs.push({d: new Date(+M.start + i * 36e5), v: mm(M.code[(i * M.h + my) * M.w + mx])});
-  out.next = out.hrs.find(q => q.v >= .5);
-  return out;
-}
-const compass = (e, n) => ['norte', 'noreste', 'este', 'sudeste', 'sur', 'sudoeste', 'oeste', 'noroeste'][Math.round(Math.atan2(e, n) / (Math.PI / 4) + 8) % 8];
-const round5 = m => Math.max(5, Math.round(m / 5) * 5);
-const dur = m => m < 55 ? `${round5(m)} minutos` : m < 75 ? '1 hora' : m < 105 ? '1 hora y media' : '2 horas';
-const when = d => { const t = now(), k = dayKey(d), h = hourOf(d), a = h === 1 ? 'a la 1' : `a las ${h}`; return (k === dayKey(t) ? 'hoy' : k === dayKey(new Date(+t + 864e5)) ? 'mañana' : 'el ' + weekday(d)) + ' ' + a };
-function say(r) {
-  if (!r.in) return {s: '', h: 'Ese lugar queda fuera del mapa', p: 'Por ahora cubre Argentina y alrededores.', short: 'sin datos'};
-  const strong = r.peak >= 30 ? 'Tormenta fuerte' : 'Tormenta', smn = r.next && `El SMN prevé lluvia ${when(r.next.d)}.`;
-  const odds = r.hrs.slice(0, 3).some(q => q.v >= .5) ? '' : ' El modelo del SMN no la muestra: lo que se ve es satélite y rayos.';
-  if (r.arrive != null && r.arrive < 8) return {s: 'tormenta', h: `${strong} ahora`, p: (r.end ? `Aflojaría en ${dur(r.end)}.` : 'Seguiría más de 2 horas.') + odds, short: 'tormenta ahora'};
-  if (r.arrive != null) return {s: 'tormenta', h: `${strong} en ${r.arrive < 55 ? 'unos ' : ''}${dur(r.arrive)}`,
-    p: `${r.end ? `Duraría cerca de ${dur(r.end - r.arrive)}.` : 'Todavía no se ve cuándo termina.'}${r.from ? ` Viene del ${r.from}.` : ''} Confianza ${r.arrive <= 40 ? 'media' : 'baja, puede desviarse'}.` + odds, short: `tormenta en ${dur(r.arrive)}`};
-  const near = r.near && `Hay una a ${r.near.km} km al ${r.near.dir}, pero no viene hacia acá.`, rain = r.next && r.next.d <= now();
-  if (rain) return {s: 'lluvia', h: 'Puede estar lloviendo', p: `Lo indica el modelo del SMN para esta hora. ${near || 'No hay tormentas con rayos cerca.'}`, short: 'posible lluvia'};
-  if (r.next && r.next.d - now() < 3 * 36e5) return {s: 'lluvia', h: `Lluvia posible ${when(r.next.d)}`, p: near || 'Lo prevé el modelo del SMN. No hay tormentas con rayos cerca.', short: `posible ${when(r.next.d)}`};
-  return {s: '', h: 'Sin tormentas en las próximas 2 horas', p: [near, smn || 'El SMN no prevé lluvia en los próximos dos días.'].filter(Boolean).join(' '), short: r.next ? `lluvia ${when(r.next.d)}` : 'sin lluvia a la vista'};
-}
+let look, say, due, now, stale, cell;
 
 // ---------- pantalla ----------
 const el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e };
@@ -149,22 +97,39 @@ map.on('zoomend', cities);
 const cfg = store.get('avisos', {on: false, a1: '1', a2: '60', a3: true}); for (const k of ['a1', 'a2']) $(k).value = cfg[k]; $('a3').checked = cfg.a3;
 ['a1', 'a2', 'a3'].forEach(k => $(k).onchange = e => { cfg[k] = k === 'a3' ? e.target.checked : e.target.value; store.set('avisos', cfg); check() });
 const bell = () => $('on').textContent = cfg.on ? 'Desactivar avisos' : 'Activar avisos';
+const LISTO = 'Listo. Vigila tus lugares guardados mientras la app está abierta.';
+async function permiso() { // devuelve qué falta, o nada si ya hay permiso
+  if (!('Notification' in window)) return /iPhone|iPad/.test(navigator.userAgent) ? 'En iPhone, primero agregá la app a inicio (Compartir, Agregar a inicio) y abrila desde ahí.' : 'Este navegador no permite notificaciones.';
+  if (await Notification.requestPermission() !== 'granted') return 'El navegador no dio permiso para mostrar notificaciones.';
+}
 $('on').onclick = async () => {
-  if (cfg.on) cfg.on = false;
-  else {
-    let ok = 'denied'; try { ok = await Notification.requestPermission() } catch {}
-    if (ok !== 'granted') return $('an').textContent = 'Este visor no permite notificaciones. Van a funcionar cuando la app tenga su propia dirección web.';
-    cfg.on = true; $('an').textContent = 'Listo. Vigila tus lugares guardados mientras la app está abierta.';
-  }
+  if (cfg.on) { cfg.on = false; $('an').textContent = 'Avisos desactivados en este dispositivo.' }
+  else { const falta = await permiso().catch(() => 'Este visor no permite notificaciones.'); if (falta) return $('an').textContent = falta; cfg.on = true; $('an').textContent = LISTO }
   store.set('avisos', cfg); bell(); check();
 };
-function due(p, r = look(p), t = now()) { // ¿corresponde avisar?
-  const h = hourOf(t); if (r.arrive == null || r.peak < +cfg.a1 || r.arrive > +cfg.a2) return false;
-  return !(cfg.a3 && (h >= 23 || h < 7));
-}
+// Avisos con la app cerrada: arma un código con este dispositivo, los lugares y la configuración.
+// Se pega como secreto AVISOS en GitHub, que es quien manda los avisos (avisos/enviar.js).
+const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+$('gen').onclick = async () => {
+  const m = $('gm');
+  try {
+    if (!favs.length) return m.textContent = 'Primero guardá un lugar con el corazón.';
+    const falta = await permiso(); if (falta) return m.textContent = falta;
+    const g = await navigator.serviceWorker.ready; let k = store.get('vapid', null);
+    if (!k) {
+      const p = await crypto.subtle.generateKey({name: 'ECDSA', namedCurve: 'P-256'}, true, ['sign', 'verify']);
+      k = {publica: b64u(await crypto.subtle.exportKey('raw', p.publicKey)), privada: (await crypto.subtle.exportKey('jwk', p.privateKey)).d};
+      await (await g.pushManager.getSubscription())?.unsubscribe(); store.set('vapid', k);
+    }
+    const sub = await g.pushManager.getSubscription() || await g.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: k.publica});
+    $('cod').value = b64u(new TextEncoder().encode(JSON.stringify({vapid: k, sub: sub.toJSON(), lugares: favs.slice(0, 10).map(({n, a, o}) => ({n, a, o})), cfg: {a1: cfg.a1, a2: cfg.a2, a3: cfg.a3}})));
+    $('cod').hidden = $('cop').hidden = false; m.textContent = 'Código listo. Si cambiás tus lugares o la configuración, generá uno nuevo y reemplazalo.';
+  } catch (e) { console.warn(e); m.textContent = 'No pude registrar este dispositivo. Probá abrir la app desde su propia dirección.' }
+};
+$('cop').onclick = async () => { try { await navigator.clipboard.writeText($('cod').value); $('gm').textContent = 'Copiado. Pegalo en GitHub como secreto AVISOS.' } catch { $('cod').select() } };
 async function check() {
   if (!cfg.on || !D || stale()) return;
-  for (const p of favs) if (due(p) && Date.now() - (alerted[p.n] || 0) > 2 * 36e5) {
+  for (const p of favs) if (due(p, cfg) && Date.now() - (alerted[p.n] || 0) > 2 * 36e5) {
     const s = say(look(p));
     try { const g = await navigator.serviceWorker.ready; await g.showNotification(`${p.n}: ${s.h.toLowerCase()}`, {body: s.p, icon: 'icono.svg', tag: p.n}); alerted[p.n] = Date.now() } catch { $('an').textContent = 'No pude mostrar el aviso. Revisá el permiso de notificaciones del navegador.' }
   }
@@ -196,5 +161,5 @@ async function refresh() { await load(); layers(); $('ps').max = D.frames.length
   try { await refresh() } catch (e) { console.error(e); $('h').textContent = 'No pude cargar los datos'; $('sub').textContent = 'Revisá la conexión y volvé a abrir la app.' }
   setInterval(() => refresh().catch(() => {}), 5 * 6e4);
 })();
-window.seviene = {look, say, due, set P(p) { go(p) }, get D() { return D }};
+window.seviene = {get look() { return look }, get say() { return say }, get due() { return due }, set P(p) { go(p) }, get D() { return D }};
 }
