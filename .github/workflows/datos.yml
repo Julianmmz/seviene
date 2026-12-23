@@ -44,4 +44,10 @@ jobs:
         continue-on-error: true  # si fallan los avisos, los datos se publican igual
       - uses: actions/upload-pages-artifact@v3
         with: {path: web}
-      - uses: actions/deploy-pages@v4
+      - id: publica
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - if: steps.publica.outcome == 'failure'  # a veces GitHub tarda en ver el paquete recién subido
+        run: sleep 20
+      - if: steps.publica.outcome == 'failure'
+        uses: actions/deploy-pages@v4
