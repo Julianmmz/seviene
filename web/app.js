@@ -88,7 +88,7 @@ function draw() {
   $('run').textContent = `${hm(new Date(M.run))} del ${weekday(new Date(M.run))}`;
 }
 const detail = q => `${weekday(q.d)} ${hourOf(q.d)} a ${(hourOf(q.d) + 1) % 24} h: ${q.v < .1 ? 'sin lluvia' : q.v < 1 ? 'menos de 1 mm' : Math.round(q.v) + ' mm'}${q.de > 1 && q.si ? `, la ve${q.si > 1 ? 'n' : ''} ${q.si} de ${q.de} modelos` : ''}${q.g ? `, ráfagas de ${q.g} km/h` : q.w ? `, viento hasta ${q.w} km/h` : ''}`.replace(/^./, c => c.toUpperCase());
-function go(p, fly = true) { P = p; store.set('actual', p); sel = 0; $('hrs').scrollLeft = 0; pin.setLatLng([p.a, p.o]); if (fly) map.setView([p.a, p.o], Math.max(map.getZoom(), 7)); draw(); modelos() }
+function go(p, fly = true) { P = p; store.set('actual', p); sel = 0; $('hrs').scrollLeft = 0; pin.setLatLng([p.a, p.o]); if (fly) map.setView([p.a, p.o], Math.max(map.getZoom(), 8)); draw(); modelos() }
 function frame(i) {
   fi = i; const f = D.frames[i]; $('ps').value = i; overlay.setUrl(f.url);
   const t = hm(new Date(+D.time + f.t * 6e4)); $('po').textContent = f.t < 0 ? `${t}, lo que pasó` : f.t === 0 ? `${t}, última imagen` : `${t}, pronóstico a ${f.t} min`;
@@ -96,9 +96,13 @@ function frame(i) {
 }
 
 // ---------- mapa ----------
-const map = L.map('map', {zoomControl: false, minZoom: 4, maxZoom: 10, maxBounds: [[-60, -90], [-12, -38]], zoomSnap: .5}).setView([P.a, P.o], 6.5);
+const map = L.map('map', {zoomControl: false, minZoom: 4, maxZoom: 17, maxBounds: [[-60, -90], [-12, -38]]}).setView([P.a, P.o], 8);
 L.control.zoom({position: 'topleft', zoomInTitle: 'Acercar', zoomOutTitle: 'Alejar'}).addTo(map);
-map.attributionControl.setPrefix(false).addAttribution('NOAA GOES-19, SMN, IGN');
+map.attributionControl.setPrefix(false).addAttribution('NOAA GOES-19, SMN, <a href="https://www.ign.gob.ar/">IGN</a>, <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>');
+// De lejos se usa el mapa propio, liviano; de cerca, calles y rutas del IGN. El propio queda debajo
+// mientras cargan o si el IGN no responde.
+map.createPane('fondo').style.zIndex = 150;
+L.tileLayer('https://wms.ign.gob.ar/geoserver/gwc/service/tms/1.0.0/capabaseargenmap@EPSG%3A3857@png/{z}/{x}/{-y}.png', {minZoom: 8, maxZoom: 17, className: 'ign'}).addTo(map);
 map.createPane('lluvia').style.zIndex = 420; map.createPane('rayos').style.zIndex = 430;
 const bolt = L.canvas({pane: 'rayos'});
 map.on('click', e => go({n: 'Punto del mapa', a: +e.latlng.lat.toFixed(3), o: +e.latlng.lng.toFixed(3)}, false));
@@ -113,8 +117,9 @@ function layers() {
     const lat = Math.atan(Math.sinh(merc(n) - (y + .5) / D.h * (merc(n) - merc(s)))) * 180 / Math.PI;
     L.marker([lat, w + (x + .5) / D.w * (e - w)], {interactive: false, icon: L.divIcon({className: 'arr', iconSize: [26, 26], html: `<svg width="26" height="26" viewBox="0 0 26 26" style="transform:rotate(${Math.round(Math.atan2(ve, q.n[i]) * 180 / Math.PI)}deg)"><path d="M13 2l6 9h-4v12h-4V11H7z"/></svg>`})}).addTo(marks.a) });
 }
-function cities() { const z = map.getZoom(); CITIES.forEach((c, i) => { c.m ??= L.marker([c.a, c.o], {interactive: false, icon: L.divIcon({className: 'city', iconSize: null, iconAnchor: [-7, 10], html: c.n})}); (z >= 5.5 || i < 5) ? c.m.addTo(map) : c.m.remove() }) }
-map.on('zoomend', cities);
+function cities() { const z = map.getZoom(); CITIES.forEach((c, i) => { c.m ??= L.marker([c.a, c.o], {interactive: false, icon: L.divIcon({className: 'city', iconSize: null, iconAnchor: [-7, 10], html: c.n})}); z < 8 && (z >= 6 || i < 5) ? c.m.addTo(map) : c.m.remove() }) }
+const cerca = () => { const z = map.getZoom(); map.getPane('lluvia').style.opacity = z < 8 ? 1 : z < 11 ? .6 : .32; $('kp').hidden = z < 11 };
+map.on('zoomend', () => { cities(); cerca() }); cerca();
 
 // ---------- avisos ----------
 const cfg = store.get('avisos', {on: false, a1: '1', a2: '60', a3: true}); for (const k of ['a1', 'a2']) $(k).value = cfg[k]; $('a3').checked = cfg.a3;
@@ -195,7 +200,7 @@ $('ps').oninput = e => { stop(); frame(+e.target.value) };
 async function refresh() { await load(); layers(); $('ps').max = D.frames.length - 1; frame(D.frames.findIndex(f => f.t === 0)); draw(); modelos(); check(); mine().catch(() => {}); scores().catch(() => $('ac').textContent = 'Todavía no hay mediciones.') }
 (async () => {
   bell(); if (location.protocol === 'https:' || location.hostname === 'localhost') navigator.serviceWorker?.register('sw.js').catch(() => {});
-  fetch('data/mapa.json').then(r => r.json()).then(g => L.geoJSON(g, {interactive: false, style: f => ({className: f.properties.ar ? 'ar' : 'ot', weight: 1, fillOpacity: 1})}).addTo(map));
+  fetch('data/mapa.json').then(r => r.json()).then(g => L.geoJSON(g, {pane: 'fondo', interactive: false, style: f => ({className: f.properties.ar ? 'ar' : 'ot', weight: 1, fillOpacity: 1})}).addTo(map));
   fetch('data/lugares.json').then(r => r.json()).then(l => places = l.map(([n, p, a, o]) => ({n: `${n}, ${p}`, b: n, k: plain(n), a, o})));
   pin = L.marker([P.a, P.o], {interactive: false, zIndexOffset: 999, icon: L.divIcon({className: 'pin', iconSize: [20, 20]})}).addTo(map); cities();
   try { await refresh() } catch (e) { console.error(e); $('h').textContent = 'No pude cargar los datos'; $('sub').textContent = 'Revisá la conexión y volvé a abrir la app.' }

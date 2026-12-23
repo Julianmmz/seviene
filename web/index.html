@@ -54,6 +54,10 @@ summary{min-height:32px;font-weight:500;cursor:pointer}details p{margin-top:8px}
 .leaflet-interactive.ar{fill:var(--land)}.ar{fill:var(--land);stroke:var(--edge)}.ot{fill:var(--far);stroke:var(--edge)}
 .leaflet-container .leaflet-control-attribution{background:var(--bg);color:var(--soft);font-size:11px}.leaflet-control-attribution a{color:inherit}
 .leaflet-bar a{background:var(--bg)!important;color:var(--ink)!important;border-color:var(--line)!important}
+.ign{filter:saturate(.35)}
+.leaflet-lluvia-pane{mix-blend-mode:multiply}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .ign{filter:invert(1) hue-rotate(180deg) saturate(.35) brightness(1.15)}:root:not([data-theme=light]) .leaflet-lluvia-pane{mix-blend-mode:screen}}
+:root[data-theme=dark] .ign{filter:invert(1) hue-rotate(180deg) saturate(.35) brightness(1.15)}:root[data-theme=dark] .leaflet-lluvia-pane{mix-blend-mode:screen}
 .city{font:500 13px Rubik,sans-serif;color:var(--ink);white-space:nowrap;text-shadow:0 0 3px var(--land),0 0 3px var(--land),0 0 3px var(--land)}
 .city::before{content:"";position:absolute;left:-9px;top:7px;width:5px;height:5px;border-radius:50%;background:var(--ink)}
 .arr svg{display:block;fill:var(--ink);stroke:var(--land);stroke-width:1.2}
@@ -94,9 +98,10 @@ summary{min-height:32px;font-weight:500;cursor:pointer}details p{margin-top:8px}
 <p class="soft"><b>Alertas y avisos:</b> los emite el Servicio Meteorológico Nacional (CC BY 4.0). Los avisos a corto plazo cubren entre 1 y 3 horas y los hacen meteorólogos con radar.</p>
 <p class="soft"><b>Lluvia y viento por hora:</b> modelo WRF del Servicio Meteorológico Nacional (CC BY 2.5 AR), datos procesados. Corrida: <span id="run"></span>.</p>
 <p class="soft"><b>Otros modelos:</b> ECMWF (Europa), GFS (EE. UU.), ICON (Alemania) y GEM (Canadá), por <a href="https://open-meteo.com/" style="color:inherit">Open-Meteo</a> (CC BY 4.0). Se les consulta con tus lugares redondeados a 1 km. Cuanto más intensa la barra, más modelos coinciden.</p>
+<p class="soft"><b>Calles y rutas:</b> Argenmap, del Instituto Geográfico Nacional, con datos de OpenStreetMap.</p>
 <p class="soft">Ante una emergencia, seguí siempre las <a href="https://www.smn.gob.ar/alertas" style="color:inherit">alertas oficiales del SMN</a>.</p></details></section>
 </main>
-<div id="mapw"><div id="map"></div><div id="key"><span><i></i>Tormenta</span><span><i class="z"></i>Rayos</span><span id="kz" hidden><i class="s"></i>Aviso SMN</span></div>
+<div id="mapw"><div id="map"></div><div id="key"><span><i></i>Tormenta</span><span><i class="z"></i>Rayos</span><span id="kz" hidden><i class="s"></i>Aviso SMN</span><span id="kp" hidden>La tormenta tiene una precisión de unos 5 km</span></div>
 <div id="play"><button class="ib" id="pl" aria-label="Reproducir"><svg viewBox="0 0 24 24"><path id="pi" d="M8 5l11 7-11 7z"/></svg></button><div><output id="po" for="ps"></output><input id="ps" type="range" min="0" max="18" value="6" aria-label="Momento del mapa"></div></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="logica.js"></script>
