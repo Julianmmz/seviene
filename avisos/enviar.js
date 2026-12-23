@@ -25,12 +25,17 @@ export function elegir(c, L, hechos, ahora = Date.now()) {
 export async function main(mandar = webpush.sendNotification.bind(webpush)) {
   if (!process.env.AVISOS) return console.log('Sin avisos configurados (falta el secreto AVISOS).');
   let c; try { c = JSON.parse(Buffer.from(process.env.AVISOS.trim(), 'base64url')) } catch { throw Error('El secreto AVISOS no es un código válido: generalo de nuevo desde la app.') }
+  const opciones = {TTL: 1800, urgency: 'high', timeout: 10000, vapidDetails: {subject: 'https://julianmmz.github.io/seviene/', publicKey: c.vapid.publica, privateKey: c.vapid.privada}};
+  if (process.env.PRUEBA === 'true') {
+    const r = await mandar(c.sub, JSON.stringify({t: 'Se viene: prueba', b: 'Los avisos con la app cerrada funcionan.', tag: 'prueba'}), opciones).catch(x => { throw Error(`Falló la prueba (${x.statusCode || x.code || 'error'}).`) });
+    return console.log(`Prueba aceptada por el servicio de notificaciones (${r?.statusCode}).`);
+  }
   const L = preparar(fileURLToPath(new URL('../web/data', import.meta.url)));
   if (L.stale()) return console.log('Datos viejos: no se avisa.');
   let hechos = {}; try { hechos = JSON.parse(fs.readFileSync(HECHOS)) } catch {}
   let ok = 0, mal = '';
   for (const {i, ...a} of elegir(c, L, hechos)) try {
-    await mandar(c.sub, JSON.stringify(a), {TTL: 1800, urgency: 'high', timeout: 10000, vapidDetails: {subject: 'https://julianmmz.github.io/seviene/', publicKey: c.vapid.publica, privateKey: c.vapid.privada}});
+    await mandar(c.sub, JSON.stringify(a), opciones);
     hechos[i] = Date.now(); ok++;
   } catch (x) { mal = String(x.statusCode || x.code || 'error') }
   fs.writeFileSync(HECHOS, JSON.stringify(hechos));

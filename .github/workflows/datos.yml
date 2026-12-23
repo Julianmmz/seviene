@@ -3,6 +3,7 @@ on:
   schedule: [{cron: "3-59/10 * * * *"}]
   push: {branches: [main]}
   workflow_dispatch:
+    inputs: {prueba: {description: Mandar un aviso de prueba, type: boolean, default: false}}
 permissions: {contents: read, pages: write, id-token: write}
 concurrency: {group: pages, cancel-in-progress: false}
 jobs:
@@ -34,7 +35,7 @@ jobs:
       - uses: actions/cache@v4
         with: {path: avisos/enviados.json, key: "enviados-${{ github.run_id }}", restore-keys: enviados-}
       - run: node avisos/enviar.js
-        env: {AVISOS: "${{ secrets.AVISOS }}"}
+        env: {AVISOS: "${{ secrets.AVISOS }}", PRUEBA: "${{ inputs.prueba }}"}
         continue-on-error: true  # si fallan los avisos, los datos se publican igual
       - uses: actions/upload-pages-artifact@v3
         with: {path: web}
