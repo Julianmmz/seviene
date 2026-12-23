@@ -7,10 +7,20 @@ const dayKey = d => new Intl.DateTimeFormat('en-CA', {timeZone: TZ}).format(d);
 const weekday = d => new Intl.DateTimeFormat('es-AR', {timeZone: TZ, weekday: 'long'}).format(d);
 const mm = c => 2 ** (c / 30) - 1, merc = a => Math.asinh(Math.tan(a * Math.PI / 180));
 const STALE = 45; // minutos: más viejo que esto ya no es "ahora"
-function con(D, M) {
+const POR = {1: 'amarilla', 2: 'naranja', 3: 'roja'};
+function con(D, M, A = {items: []}) {
 const age = () => (Date.now() - D.time) / 6e4, stale = () => age() > STALE;
 const now = () => stale() ? D.time : new Date(); // con datos viejos todo se cuenta desde la hora de la imagen
 const cell = (a, o, w, h) => { const [s, l, n, e] = D.bounds; return [Math.floor((o - l) / (e - l) * w), Math.floor((merc(n) - merc(a)) / (merc(n) - merc(s)) * h)] };
+// ---------- alertas oficiales
+const inside = (p, q) => { let c = false; for (let i = 0, j = q.length - 1; i < q.length; j = i++) { const [a, b] = q[i], [d, e] = q[j]; if ((a > p.a) !== (d > p.a) && p.o < (e - b) * (p.a - a) / (d - a) + b) c = !c } return c };
+/** Avisos a corto plazo y alertas del SMN para un lugar, los más graves primero. */
+function oficial(p, t = now()) {
+  const l = A.items.filter(i => new Date(i.to) > t && new Date(i.from) - t < 12 * 36e5 && i.polys.some(q => inside(p, q))).sort((a, b) => (b.k === 'acp') - (a.k === 'acp') || b.n - a.n || new Date(a.from) - new Date(b.from));
+  const seen = new Set(), alertas = l.filter(i => i.k !== 'acp' && !seen.has(i.ev) && seen.add(i.ev));
+  return {acp: l.find(i => i.k === 'acp'), alertas};
+}
+const frase = s => s.toLowerCase().replace('rafagas', 'ráfagas').replace('caida', 'caída').replace(/\.$/, '');
 // ---------- qué pasa en un lugar ----------
 function look(p) {
   const [x, y] = cell(p.a, p.o, D.w, D.h), out = {in: x > 1 && y > 1 && x < D.w - 2 && y < D.h - 2, tl: [], hrs: []};
@@ -35,7 +45,8 @@ function look(p) {
   const s = D.motion, mi = Math.min(s.cols - 1, x / s.step | 0) + s.cols * Math.min(s.e.length / s.cols - 1, y / s.step | 0), e = s.e[mi], n = s.n[mi];
   if (Math.hypot(e, n) > 8) out.from = compass(-e, -n);
   const [mx, my] = cell(p.a, p.o, M.w, M.h), h0 = Math.max(0, Math.floor((now() - M.start) / 36e5));
-  for (let i = h0; i < M.hours; i++) out.hrs.push({d: new Date(+M.start + i * 36e5), v: mm(M.code[(i * M.h + my) * M.w + mx])});
+  for (let i = h0; i < M.hours; i++) out.hrs.push({d: new Date(+M.start + i * 36e5), v: mm(M.code[(i * M.h + my) * M.w + mx]), w: M.viento?.[((i / 3 | 0) * M.h + my) * M.w + mx]});
+  out.of = oficial(p);
   out.next = out.hrs.find(q => q.v >= .5);
   return out;
 }
@@ -47,6 +58,11 @@ function say(r) {
   if (!r.in) return {s: '', h: 'Ese lugar queda fuera del mapa', p: 'Por ahora cubre Argentina y alrededores.', short: 'sin datos'};
   const strong = r.peak >= 30 ? 'Tormenta fuerte' : 'Tormenta', smn = r.next && `El SMN prevé lluvia ${when(r.next.d)}.`;
   const odds = r.hrs.slice(0, 3).some(q => q.v >= .5) ? '' : ' El modelo del SMN no la muestra: lo que se ve es satélite y rayos.';
+  const acp = r.of?.acp, smnp = acp && `Aviso del SMN hasta las ${hm(new Date(acp.to))}: ${frase(acp.txt)}.`;
+  if (acp) { // lo oficial manda: lo emite un meteorólogo mirando el radar
+    const cuando = r.arrive == null ? '' : r.arrive < 8 ? ' ahora' : ` en ${r.arrive < 55 ? 'unos ' : ''}${dur(r.arrive)}`;
+    return {s: 'tormenta', h: cuando ? `Tormenta fuerte${cuando}` : 'Tormentas fuertes en tu zona', p: smnp, short: cuando ? `tormenta${cuando}` : 'aviso del SMN'};
+  }
   if (r.arrive != null && r.arrive < 8) return {s: 'tormenta', h: `${strong} ahora`, p: (r.end ? `Aflojaría en ${dur(r.end)}.` : 'Seguiría más de 2 horas.') + odds, short: 'tormenta ahora'};
   if (r.arrive != null) return {s: 'tormenta', h: `${strong} en ${r.arrive < 55 ? 'unos ' : ''}${dur(r.arrive)}`,
     p: `${r.end ? `Duraría cerca de ${dur(r.end - r.arrive)}.` : 'Todavía no se ve cuándo termina.'}${r.from ? ` Viene del ${r.from}.` : ''} Confianza ${r.arrive <= 40 ? 'media' : 'baja, puede desviarse'}.` + odds, short: `tormenta en ${dur(r.arrive)}`};
@@ -57,10 +73,11 @@ function say(r) {
 }
 
 function due(p, cfg, r = look(p), t = now()) { // ¿corresponde avisar?
-  const h = hourOf(t); if (r.arrive == null || r.peak < +cfg.a1 || r.arrive > +cfg.a2) return false;
-  return !(cfg.a3 && (h >= 23 || h < 7));
+  const h = hourOf(t), noche = cfg.a3 && (h >= 23 || h < 7); if (r.of?.acp) return !noche;
+  if (r.arrive == null || r.peak < +cfg.a1 || r.arrive > +cfg.a2) return false;
+  return !noche;
 }
-return {look, say, due, now, stale, cell};
+return {look, say, due, oficial, now, stale, cell};
 }
-globalThis.Logica = {con, hm, hourOf, weekday, mm, merc, STALE};
+globalThis.Logica = {con, POR, hm, hourOf, weekday, mm, merc, STALE};
 }

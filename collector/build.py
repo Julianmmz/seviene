@@ -164,7 +164,11 @@ def update_scores(out, score, t):
 
 def png(r):
     """mm/h -> un byte por celda: 30·log2(1+r)."""
-    code = np.clip(np.round(30 * np.log2(1 + r)), 0, 255).astype("u1")
+    return gray(30 * np.log2(1 + r))
+
+
+def gray(v):
+    code = np.clip(np.round(v), 0, 255).astype("u1")
     ok, b = cv2.imencode(".png", code, [cv2.IMWRITE_PNG_COMPRESSION, 9])
     return base64.b64encode(b).decode()
 
@@ -210,7 +214,7 @@ def smn_model(now, old=None):
             break
     if run is None:
         raise RuntimeError("no hay corrida completa del WRF-SMN")
-    if old and old["run"] == run.isoformat():  # sale cada 6 h: no se vuelve a bajar
+    if old and "wind" in old and old["run"] == run.isoformat():  # sale cada 6 h: no se vuelve a bajar
         return old
     lon, lat = grid(160)
     latlon = read_remote(f"{WRF}/{ks[first]}", lambda h: (h["lat"][()], h["lon"][()]))
@@ -218,14 +222,16 @@ def smn_model(now, old=None):
     dist, idx = cKDTree(np.c_[latlon[0].ravel(), latlon[1].ravel() * c]).query(np.c_[lat.ravel(), lon.ravel() * c])
 
     def one(i):
-        pp = read_remote(f"{WRF}/{ks[first + i]}", lambda h: h["PP"][0])
+        pp, ws = read_remote(f"{WRF}/{ks[first + i]}", lambda h: (h["PP"][0], h["magViento10"][0]))
+        ws = cv2.blur(np.where(ws > 200, 0, ws), (5, 5)).ravel()[idx] * 3.6
         pp = cv2.blur(np.where(pp > 1e4, 0, np.maximum(pp, 0)), (5, 5))  # ~20 km: a escala de barrio no acierta
-        return np.where(dist < .3, pp.ravel()[idx], 0).reshape(lon.shape)
+        return [np.where(dist < .3, v, 0).reshape(lon.shape) for v in (pp.ravel()[idx], ws)]
     with cf.ThreadPoolExecutor(16) as ex:
         hrs = list(ex.map(one, range(HOURS)))
     start = run + dt.timedelta(hours=first - 1)
     return {"run": run.isoformat(), "start": start.isoformat(), "hours": HOURS, "w": 160,
-            "h": lon.shape[0], "png": png(np.vstack(hrs))}
+            "h": lon.shape[0], "png": png(np.vstack([r for r, _ in hrs])),
+            "wind": gray(np.vstack([np.max([w for _, w in hrs[i:i + 3]], 0) for i in range(0, HOURS, 3)]))}  # km/h, máximo cada 3 h
 
 
 def main(out):

@@ -12,15 +12,17 @@ export function preparar(dir) {
   const leer = n => JSON.parse(fs.readFileSync(`${dir}/${n}.json`)), D = leer('ahora'), M = leer('smn');
   const px = b => { const d = PNG.sync.read(Buffer.from(b, 'base64')).data, o = new Uint8Array(d.length / 4); for (let i = 0; i < o.length; i++) o[i] = d[i * 4]; return o };
   D.frames.forEach(f => f.code = px(f.png)); M.code = px(M.png); D.time = new Date(D.time); M.start = new Date(M.start);
-  return globalThis.Logica.con(D, M);
+  let A; try { A = leer('alertas') } catch {}
+  return globalThis.Logica.con(D, M, A);
 }
 /** Avisos que corresponden, sin repetir un lugar (por dispositivo y número de orden) antes de 2 horas. */
 export function elegir(c, L, hechos, d = 0, ahora = Date.now()) {
   return c.lugares.flatMap((p, n) => {
     const i = d ? `${d}:${n}` : n;
-    if (ahora - (hechos[i] || 0) < DOS_H) return [];
-    const r = L.look(p); if (!L.due(p, c.cfg, r)) return [];
-    const t = L.say(r); return [{i, t: `${p.n}: ${t.h.toLowerCase()}`, b: t.p, tag: p.n}];
+    const r = L.look(p), k = r.of?.acp ? i + 'a' : i; // un aviso oficial nuevo pasa aunque ya se haya avisado por satélite
+    if (ahora - (hechos[k] || 0) < DOS_H) return [];
+    if (!L.due(p, c.cfg, r)) return [];
+    const t = L.say(r); return [{i: k, t: `${p.n}: ${t.h.toLowerCase()}`, b: t.p, tag: p.n}];
   });
 }
 export async function main(mandar = webpush.sendNotification.bind(webpush)) {

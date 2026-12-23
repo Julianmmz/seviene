@@ -3,6 +3,7 @@
 App de tormentas para Argentina: dice si se viene, cuándo llega y cuánto dura.
 
 - `collector/build.py`: baja GOES-19 (nubes y rayos) y WRF-SMN, calcula el movimiento y escribe `web/data/ahora.json` y `smn.json`.
+- `collector/alertas.py`: lee las alertas y avisos a corto plazo oficiales del SMN (CAP) y corrige su huso horario.
 - `collector/mapa.py`: genera una sola vez los límites (IGN / Natural Earth) y las localidades (Georef).
 - `web/`: la app, estática e instalable.
 - `.github/workflows/datos.yml`: actualiza los datos y publica en GitHub Pages cada 10 minutos. Requiere *Settings > Pages > Source: GitHub Actions*.

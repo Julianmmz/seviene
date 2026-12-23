@@ -64,6 +64,8 @@ summary{min-height:32px;font-weight:500;cursor:pointer}details p{margin-top:8px}
 #key span{display:flex;align-items:center;gap:6px}#key i{width:26px;height:10px;border-radius:3px;background:linear-gradient(90deg,#86b2ff,#2b5fe3,#101f7a)}#key .z{width:9px;height:9px;border-radius:50%;background:#ffc400;border:1px solid #5a4300}
 #ml div{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}#ml span{flex:1;font-size:14px}
 #ml button{min-width:52px;height:44px;border:1px solid var(--edge);border-radius:22px;background:none}#ml [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#al{padding-block:12px}#al summary{display:flex;align-items:center;gap:10px;min-height:44px}#al summary i{width:16px;height:16px;flex:none;border-radius:4px;background:#ffd21f;border:1px solid #0005}#al .n2{background:#ff8a1f}#al .n3{background:#d92b26}
+.acp{stroke:light-dark(#d2006b,#ff6cb0)}#key .s{height:12px;background:none;border:3px solid light-dark(#d2006b,#ff6cb0)}#key{flex-wrap:wrap;max-width:calc(100% - 80px)}
 [hidden]{display:none!important}
 @media(max-width:760px){html,body{height:auto}body{display:flex;flex-direction:column;overflow:visible}main{display:contents}#top{order:0}#old{order:1}#ans{order:2}#mapw{order:3;height:62vh;min-height:380px}section{order:4}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -74,6 +76,7 @@ summary{min-height:32px;font-weight:500;cursor:pointer}details p{margin-top:8px}
 <button class="ib" id="fav" aria-label="Guardar este lugar" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 20S4 14.6 4 9a4.2 4.2 0 0 1 8-2 4.2 4.2 0 0 1 8 2c0 5.6-8 11-8 11z"/></svg></button><div id="res" hidden></div></div>
 <div id="old" hidden></div>
 <section id="ans" aria-live="polite"><p id="where"></p><h1 id="h">Cargando el cielo…</h1><p id="sub"></p><div id="tl" role="img"></div><div id="tx"></div></section>
+<section id="al" hidden></section>
 <section><h2>Lluvia por hora</h2><div id="hrs"></div><p id="hd" class="soft"></p></section>
 <section><h2>Tus lugares</h2><div id="favs"></div></section>
 <section><h2>Avisos</h2>
@@ -88,10 +91,11 @@ summary{min-height:32px;font-weight:500;cursor:pointer}details p{margin-top:8px}
 <div id="mis" hidden><h2 style="margin-top:18px">Tus avisos: ¿llovió?</h2><p class="soft" id="mt"></p><div id="ml"></div></div></section>
 <section><details><summary>De dónde salen los datos</summary>
 <p class="soft"><b>Tormentas:</b> nubes muy frías con rayos, vistas por el satélite GOES-19 (NOAA) cada 10 minutos, y proyectadas según cómo se vienen moviendo. No es radar: puede no ver lloviznas ni lluvias sin rayos.</p>
-<p class="soft"><b>Lluvia por hora:</b> modelo WRF del Servicio Meteorológico Nacional (CC BY 2.5 AR), datos procesados. Corrida: <span id="run"></span>.</p>
-<p class="soft">No reemplaza los <a href="https://www.smn.gob.ar/alertas" style="color:inherit">alertas oficiales del SMN</a>.</p></details></section>
+<p class="soft"><b>Alertas y avisos:</b> los emite el Servicio Meteorológico Nacional (CC BY 4.0). Los avisos a corto plazo cubren entre 1 y 3 horas y los hacen meteorólogos con radar.</p>
+<p class="soft"><b>Lluvia y viento por hora:</b> modelo WRF del Servicio Meteorológico Nacional (CC BY 2.5 AR), datos procesados. Corrida: <span id="run"></span>.</p>
+<p class="soft">Ante una emergencia, seguí siempre las <a href="https://www.smn.gob.ar/alertas" style="color:inherit">alertas oficiales del SMN</a>.</p></details></section>
 </main>
-<div id="mapw"><div id="map"></div><div id="key"><span><i></i>Tormenta</span><span><i class="z"></i>Rayos</span></div>
+<div id="mapw"><div id="map"></div><div id="key"><span><i></i>Tormenta</span><span><i class="z"></i>Rayos</span><span id="kz" hidden><i class="s"></i>Aviso SMN</span></div>
 <div id="play"><button class="ib" id="pl" aria-label="Reproducir"><svg viewBox="0 0 24 24"><path id="pi" d="M8 5l11 7-11 7z"/></svg></button><div><output id="po" for="ps"></output><input id="ps" type="range" min="0" max="18" value="6" aria-label="Momento del mapa"></div></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="logica.js"></script>

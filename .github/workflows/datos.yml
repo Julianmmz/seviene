@@ -32,7 +32,10 @@ jobs:
       - uses: actions/cache@v4
         with: {path: web/data/aciertos.json, key: "aciertos-${{ github.run_id }}", restore-keys: aciertos-}
       - run: pip install -r collector/requirements.txt
+      - uses: actions/cache@v4
+        with: {path: "collector/cap-cache.json", key: "cap-${{ github.run_id }}", restore-keys: cap-}
       - run: python collector/build.py
+      - run: python collector/alertas.py
       - run: npm ci --prefix avisos --no-audit --no-fund
       - uses: actions/cache@v4
         with: {path: avisos/enviados.json, key: "enviados-${{ github.run_id }}", restore-keys: enviados-}

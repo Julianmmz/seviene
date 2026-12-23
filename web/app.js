@@ -1,9 +1,9 @@
 {
-const $ = i => document.getElementById(i), {hm, hourOf, weekday, mm, merc, STALE} = Logica;
+const $ = i => document.getElementById(i), {hm, hourOf, weekday, mm, merc, STALE, POR} = Logica;
 const store = {get(k, d) { try { return JSON.parse(localStorage.getItem('seviene-' + k)) ?? d } catch { return d } }, set(k, v) { try { localStorage.setItem('seviene-' + k, JSON.stringify(v)) } catch {} }};
 const CITIES = [['Buenos Aires', -34.61, -58.44], ['Rosario', -32.95, -60.65], ['Córdoba', -31.42, -64.18], ['Mendoza', -32.89, -68.85], ['Tucumán', -26.83, -65.2], ['Salta', -24.79, -65.41], ['Santa Fe', -31.63, -60.7], ['Resistencia', -27.45, -58.99], ['Posadas', -27.37, -55.9], ['Mar del Plata', -38, -57.56], ['Bahía Blanca', -38.72, -62.27], ['Neuquén', -38.95, -68.06], ['Santa Rosa', -36.62, -64.29], ['Bariloche', -41.13, -71.31], ['Comodoro Rivadavia', -45.86, -67.48], ['Río Gallegos', -51.62, -69.22], ['Ushuaia', -54.8, -68.3], ['San Juan', -31.54, -68.53], ['La Rioja', -29.41, -66.86], ['Paraná', -31.73, -60.53]]
   .map(([n, a, o]) => ({n, a, o}));
-let D, M, places = [], favs = store.get('lugares', CITIES.slice(0, 4)), P = store.get('actual', favs[0] || CITIES[0]), fi = 6, timer, overlay, pin, marks, sel = 0, alerted = {};
+let D, M, A, places = [], favs = store.get('lugares', CITIES.slice(0, 4)), P = store.get('actual', favs[0] || CITIES[0]), fi = 6, timer, overlay, pin, marks, sel = 0, alerted = {};
 
 // ---------- datos ----------
 async function pixels(b64, w, h) {
@@ -32,11 +32,13 @@ async function load() {
   await Promise.all(d.frames.map(async f => { f.code = await pixels(f.png, d.w, d.h); f.url = await paint(f.code, d.w, d.h); delete f.png }));
   m.code = await pixels(m.png, m.w, m.h * m.hours); delete m.png;
   d.time = new Date(d.time); m.start = new Date(m.start);
+  if (m.wind) { m.viento = await pixels(m.wind, m.w, m.h * Math.ceil(m.hours / 3)); delete m.wind }
+  A = await fetch('data/alertas.json', {cache: 'no-cache'}).then(r => r.ok ? r.json() : null).catch(() => null) || {time: 0, items: []};
   D?.frames.forEach(f => URL.revokeObjectURL(f.url));
-  D = d; M = m; ({look, say, due, now, stale, cell} = Logica.con(D, M));
+  D = d; M = m; ({look, say, due, oficial, now, stale, cell} = Logica.con(D, M, A));
 }
 
-let look, say, due, now, stale, cell;
+let look, say, due, oficial, now, stale, cell;
 
 // ---------- pantalla ----------
 const el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e };
@@ -45,6 +47,11 @@ function draw() {
   $('ans').dataset.s = t.s; $('where').textContent = P.n; $('h').textContent = t.h; $('sub').textContent = t.p;
   $('old').hidden = !stale();
   if (stale()) $('old').textContent = `Imagen de las ${hm(D.time)} del ${weekday(D.time)}. Todo se cuenta desde esa hora: no es el estado actual.`;
+  const al = r.of?.alertas ?? [], sin = Date.now() - new Date(A.time) > 6e4 * 60 && !stale();
+  $('al').hidden = !al.length && !sin;
+  $('al').replaceChildren(...al.map(i => { const d = new Date(i.from), f = new Date(i.to), dia = x => x.toDateString() === now().toDateString() ? '' : ' del ' + weekday(x);
+    return el('details', {}, el('summary', {}, el('i', {className: 'n' + i.n}), `Alerta ${POR[i.n]} por ${i.ev.toLowerCase()}, ${d > now() ? `desde las ${hm(d)}${dia(d)}` : `hasta las ${hm(f)}${dia(f)}`}`), el('p', {className: 'soft', textContent: i.txt})) }),
+    ...sin ? [el('p', {className: 'soft', textContent: 'No pude leer las alertas oficiales. Miralas en smn.gob.ar/alertas.'})] : []);
   const has = r.arrive != null; $('tl').hidden = $('tx').hidden = !has;
   if (has) {
     $('tl').replaceChildren(...r.tl.map(q => { const i = el('i', {className: q.v >= 1 ? 'on' : '', title: `${hm(new Date(+now() + q.t * 6e4))}: ${q.v >= 30 ? 'fuerte' : q.v >= 1 ? 'tormenta' : 'sin tormenta'}`}); i.style.height = Math.min(100, q.v < 1 ? 0 : 25 + 75 * Math.log2(1 + q.v) / 6) + '%'; return i }));
@@ -65,7 +72,7 @@ function draw() {
   if (!favs.length) $('favs').append(el('p', {className: 'soft', textContent: 'Tocá el corazón para guardar el lugar que estás viendo.'}));
   $('run').textContent = `${hm(new Date(M.run))} del ${weekday(new Date(M.run))}`;
 }
-const detail = q => `${weekday(q.d)} ${hourOf(q.d)} a ${(hourOf(q.d) + 1) % 24} h: ${q.v < .1 ? 'sin lluvia' : q.v < 1 ? 'menos de 1 mm' : Math.round(q.v) + ' mm'}`.replace(/^./, c => c.toUpperCase());
+const detail = q => `${weekday(q.d)} ${hourOf(q.d)} a ${(hourOf(q.d) + 1) % 24} h: ${q.v < .1 ? 'sin lluvia' : q.v < 1 ? 'menos de 1 mm' : Math.round(q.v) + ' mm'}${q.w ? `, viento hasta ${q.w} km/h` : ''}`.replace(/^./, c => c.toUpperCase());
 function go(p, fly = true) { P = p; store.set('actual', p); sel = 0; $('hrs').scrollLeft = 0; pin.setLatLng([p.a, p.o]); if (fly) map.setView([p.a, p.o], Math.max(map.getZoom(), 7)); draw() }
 function frame(i) {
   fi = i; const f = D.frames[i]; $('ps').value = i; overlay.setUrl(f.url);
@@ -81,9 +88,11 @@ map.createPane('lluvia').style.zIndex = 420; map.createPane('rayos').style.zInde
 const bolt = L.canvas({pane: 'rayos'});
 map.on('click', e => go({n: 'Punto del mapa', a: +e.latlng.lat.toFixed(3), o: +e.latlng.lng.toFixed(3)}, false));
 function layers() {
-  overlay?.remove(); marks?.z.remove(); marks?.a.remove();
+  overlay?.remove(); marks?.z.remove(); marks?.s.remove(); marks?.a.remove();
   const [s, w, n, e] = D.bounds; overlay = L.imageOverlay(D.frames[6].url, [[s, w], [n, e]], {pane: 'lluvia'}).addTo(map);
-  marks = {z: L.layerGroup(D.lightning.map(([a, o, m]) => L.circleMarker([a, o], {renderer: bolt, interactive: false, radius: m < 7 ? 2.6 : 1.8, weight: .6, color: '#5a4300', fillColor: '#ffc400', fillOpacity: m < 7 ? 1 : .6, opacity: .7}))).addTo(map), a: L.layerGroup().addTo(map)};
+  marks = {z: L.layerGroup(D.lightning.map(([a, o, m]) => L.circleMarker([a, o], {renderer: bolt, interactive: false, radius: m < 7 ? 2.6 : 1.8, weight: .6, color: '#5a4300', fillColor: '#ffc400', fillOpacity: m < 7 ? 1 : .6, opacity: .7}))).addTo(map), a: L.layerGroup().addTo(map),
+    s: L.layerGroup(A.items.filter(i => i.k === 'acp' && new Date(i.to) > now()).flatMap(i => i.polys.map(q => L.polygon(q, {pane: 'rayos', interactive: false, className: 'acp', weight: 3, fill: false})))).addTo(map)};
+  $('kz').hidden = !marks.s.getLayers().length;
   const f0 = D.frames.find(f => f.t === 0).code, q = D.motion;
   q.e.forEach((ve, i) => { const x = (i % q.cols) * q.step + 12, y = (i / q.cols | 0) * q.step + 12, v = Math.hypot(ve, q.n[i]); if (v < 10 || f0[y * D.w + x] < 30) return;
     const lat = Math.atan(Math.sinh(merc(n) - (y + .5) / D.h * (merc(n) - merc(s)))) * 180 / Math.PI;

@@ -6,3 +6,4 @@ pyproj
 fsspec
 aiohttp
 requests
+shapely

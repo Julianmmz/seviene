@@ -3,5 +3,7 @@ __pycache__/
 web/data/ahora.json
 web/data/smn.json
 web/data/aciertos.json
+web/data/alertas.json
+collector/cap-cache.json
 node_modules/
 avisos/enviados.json
