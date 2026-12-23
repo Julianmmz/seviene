@@ -165,8 +165,8 @@ function due(p, r = look(p), t = now()) { // ¿corresponde avisar?
 async function check() {
   if (!cfg.on || !D || stale()) return;
   for (const p of favs) if (due(p) && Date.now() - (alerted[p.n] || 0) > 2 * 36e5) {
-    const s = say(look(p)); alerted[p.n] = Date.now();
-    try { const g = await navigator.serviceWorker.ready; g.showNotification(`${p.n}: ${s.h.toLowerCase()}`, {body: s.p, icon: 'icono.svg', tag: p.n}) } catch {}
+    const s = say(look(p));
+    try { const g = await navigator.serviceWorker.ready; await g.showNotification(`${p.n}: ${s.h.toLowerCase()}`, {body: s.p, icon: 'icono.svg', tag: p.n}); alerted[p.n] = Date.now() } catch { $('an').textContent = 'No pude mostrar el aviso. Revisá el permiso de notificaciones del navegador.' }
   }
 }
 
