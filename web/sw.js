@@ -10,3 +10,8 @@ self.addEventListener('notificationclick', e => {
   const id = e.notification.data?.id;
   e.waitUntil(e.action && id ? Bd.responder(id, e.action) : clients.openWindow('./'));
 });
+// GitHub Pages deja guardados los archivos 10 minutos: se pregunta siempre si hay una versión nueva.
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  e.respondWith(fetch(e.request.url, {cache: 'no-cache'}).catch(() => fetch(e.request.url, {cache: 'force-cache'})));
+});
