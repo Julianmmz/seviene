@@ -14,32 +14,38 @@ export function preparar(dir) {
   D.frames.forEach(f => f.code = px(f.png)); M.code = px(M.png); D.time = new Date(D.time); M.start = new Date(M.start);
   return globalThis.Logica.con(D, M);
 }
-/** Avisos que corresponden, sin repetir un lugar (por número de orden) antes de 2 horas. */
-export function elegir(c, L, hechos, ahora = Date.now()) {
-  return c.lugares.flatMap((p, i) => {
+/** Avisos que corresponden, sin repetir un lugar (por dispositivo y número de orden) antes de 2 horas. */
+export function elegir(c, L, hechos, d = 0, ahora = Date.now()) {
+  return c.lugares.flatMap((p, n) => {
+    const i = d ? `${d}:${n}` : n;
     if (ahora - (hechos[i] || 0) < DOS_H) return [];
     const r = L.look(p); if (!L.due(p, c.cfg, r)) return [];
     const t = L.say(r); return [{i, t: `${p.n}: ${t.h.toLowerCase()}`, b: t.p, tag: p.n}];
   });
 }
 export async function main(mandar = webpush.sendNotification.bind(webpush)) {
-  if (!process.env.AVISOS) return console.log('Sin avisos configurados (falta el secreto AVISOS).');
-  let c; try { c = JSON.parse(Buffer.from(process.env.AVISOS.trim(), 'base64url')) } catch { throw Error('El secreto AVISOS no es un código válido: generalo de nuevo desde la app.') }
-  const opciones = {TTL: 1800, urgency: 'high', timeout: 10000, vapidDetails: {subject: 'https://julianmmz.github.io/seviene/', publicKey: c.vapid.publica, privateKey: c.vapid.privada}};
-  if (process.env.PRUEBA === 'true') {
-    const r = await mandar(c.sub, JSON.stringify({t: 'Se viene: prueba', b: 'Los avisos con la app cerrada funcionan.', tag: 'prueba'}), opciones).catch(x => { throw Error(`Falló la prueba (${x.statusCode || x.code || 'error'}).`) });
-    return console.log(`Prueba aceptada por el servicio de notificaciones (${r?.statusCode}).`);
+  // un secreto por dispositivo: AVISOS y AVISOS_2
+  const codigos = [process.env.AVISOS, process.env.AVISOS_2].map((v, d) => ({v: (v || '').trim(), d})).filter(x => x.v);
+  if (!codigos.length) return console.log('Sin avisos configurados (falta el secreto AVISOS).');
+  const prueba = process.env.PRUEBA === 'true', L = prueba ? null : preparar(fileURLToPath(new URL('../web/data', import.meta.url)));
+  if (L?.stale()) return console.log('Datos viejos: no se avisa.');
+  let hechos = {}, ok = 0; const fallas = [];
+  try { hechos = JSON.parse(fs.readFileSync(HECHOS)) } catch {}
+  for (const {v, d} of codigos) { // si falla un dispositivo, el otro recibe igual
+    const quien = `Dispositivo ${d + 1}`;
+    let c; try { c = JSON.parse(Buffer.from(v, 'base64url')) } catch { fallas.push(`${quien}: el código no es válido, generalo de nuevo desde la app.`); continue }
+    const opciones = {TTL: 1800, urgency: 'high', timeout: 10000, vapidDetails: {subject: 'https://julianmmz.github.io/seviene/', publicKey: c.vapid.publica, privateKey: c.vapid.privada}};
+    const lista = prueba ? [{t: 'Se viene: prueba', b: 'Los avisos con la app cerrada funcionan.', tag: 'prueba'}] : elegir(c, L, hechos, d);
+    for (const {i, ...a} of lista) try {
+      await mandar(c.sub, JSON.stringify(a), opciones); ok++;
+      if (!prueba) hechos[i] = Date.now();
+    } catch (x) {
+      const e = x.statusCode || x.code || 'error';
+      fallas.push(`${quien}: ` + (e === 404 || e === 410 ? 'ya no está registrado, generá un código nuevo.' : `falló el envío (${e}).`)); break;
+    }
   }
-  const L = preparar(fileURLToPath(new URL('../web/data', import.meta.url)));
-  if (L.stale()) return console.log('Datos viejos: no se avisa.');
-  let hechos = {}; try { hechos = JSON.parse(fs.readFileSync(HECHOS)) } catch {}
-  let ok = 0, mal = '';
-  for (const {i, ...a} of elegir(c, L, hechos)) try {
-    await mandar(c.sub, JSON.stringify(a), opciones);
-    hechos[i] = Date.now(); ok++;
-  } catch (x) { mal = String(x.statusCode || x.code || 'error') }
-  fs.writeFileSync(HECHOS, JSON.stringify(hechos));
-  console.log(`Avisos mandados: ${ok}`);
-  if (mal) throw Error(mal === '404' || mal === '410' ? 'El celular ya no está registrado: generá un código nuevo.' : `Falló el envío (${mal}).`);
+  if (!prueba) fs.writeFileSync(HECHOS, JSON.stringify(hechos));
+  console.log(`${prueba ? 'Pruebas mandadas' : 'Avisos mandados'}: ${ok}, dispositivos: ${codigos.length}`);
+  if (fallas.length) throw Error(fallas.join(' '));
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main().catch(e => { console.log('::error::' + e.message); process.exit(1) });

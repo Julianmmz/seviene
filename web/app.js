@@ -126,7 +126,7 @@ $('gen').onclick = async () => {
     $('cod').hidden = $('cop').hidden = false; m.textContent = 'Código listo. Si cambiás tus lugares o la configuración, generá uno nuevo y reemplazalo.';
   } catch (e) { console.warn(e); m.textContent = 'No pude registrar este dispositivo. Probá abrir la app desde su propia dirección.' }
 };
-$('cop').onclick = async () => { try { await navigator.clipboard.writeText($('cod').value); $('gm').textContent = 'Copiado. Pegalo en GitHub como secreto AVISOS.' } catch { $('cod').select() } };
+$('cop').onclick = async () => { try { await navigator.clipboard.writeText($('cod').value); $('gm').textContent = 'Copiado. Pegalo en GitHub como secreto AVISOS, o AVISOS_2 si es tu segundo dispositivo.' } catch { $('cod').select() } };
 async function check() {
   if (!cfg.on || !D || stale()) return;
   for (const p of favs) if (due(p, cfg) && Date.now() - (alerted[p.n] || 0) > 2 * 36e5) {
