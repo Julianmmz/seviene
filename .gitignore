@@ -1,0 +1,4 @@
+__pycache__/
+# los genera collector/build.py
+web/data/ahora.json
+web/data/smn.json

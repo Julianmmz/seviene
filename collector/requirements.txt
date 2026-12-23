@@ -1,0 +1,8 @@
+numpy
+scipy
+h5py
+opencv-python-headless
+pyproj
+fsspec
+aiohttp
+requests

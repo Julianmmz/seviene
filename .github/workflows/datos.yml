@@ -1,0 +1,35 @@
+name: Actualizar datos y publicar
+on:
+  schedule: [{cron: "3-59/10 * * * *"}]
+  push: {branches: [main]}
+  workflow_dispatch:
+permissions: {contents: read, pages: write, id-token: write}
+concurrency: {group: pages, cancel-in-progress: false}
+jobs:
+  revisar:  # sin Pages activado no hace nada, para no mandar un error cada 10 minutos
+    runs-on: ubuntu-latest
+    outputs: {listo: "${{ steps.p.outputs.listo }}"}
+    steps:
+      - id: p
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          listo=$(gh api "repos/$GITHUB_REPOSITORY" --jq .has_pages)
+          echo "listo=$listo" >> "$GITHUB_OUTPUT"
+          [ "$listo" = true ] || echo "::notice::Falta activar Settings > Pages > Source: GitHub Actions"
+  publicar:
+    needs: revisar
+    if: needs.revisar.outputs.listo == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    environment: {name: github-pages}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip, cache-dependency-path: collector/requirements.txt}
+      - uses: actions/cache@v4
+        with: {path: web/data/smn.json, key: "smn-${{ github.run_id }}", restore-keys: smn-}
+      - run: pip install -r collector/requirements.txt
+      - run: python collector/build.py
+      - uses: actions/upload-pages-artifact@v3
+        with: {path: web}
+      - uses: actions/deploy-pages@v4
