@@ -2,5 +2,6 @@ __pycache__/
 # los genera collector/build.py
 web/data/ahora.json
 web/data/smn.json
+web/data/aciertos.json
 node_modules/
 avisos/enviados.json

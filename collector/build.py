@@ -119,6 +119,49 @@ def csi(pred, obs, thr=1.0):
     return round(float((p & o).sum() / n), 2) if n else None
 
 
+def alarm_score(bts, rain, times, out):
+    """¿Una alarma a 1 hora habría acertado? Se pronostica desde la imagen de hace 60 minutos, en cada
+    localidad que no tenía tormenta, y se compara con lo que el satélite vio después. Devuelve
+    [avisos cumplidos, avisos falsos, tormentas sin aviso, suma del error de llegada en minutos].
+    Es algo optimista: no cuenta los ~10 minutos que tarda en llegar cada imagen."""
+    if len(bts) < 10 or any(abs((b - a).total_seconds() - 600) > 120 for a, b in zip(times, times[1:])):
+        return None
+    h, w = bts[0].shape
+    pts = np.array([[a, o] for _, _, a, o in json.loads((out / "lugares.json").read_text())])
+    x = ((pts[:, 1] - LON0) / (LON1 - LON0) * w).astype(int)
+    y = ((merc(LAT1) - merc(np.clip(pts[:, 0], -80, 80))) / (merc(LAT1) - merc(LAT0)) * h).astype(int)
+    ok = (x > 1) & (y > 1) & (x < w - 2) & (y < h - 2)
+    x, y = x[ok], y[ok]
+
+    def storm(r):  # misma regla que la app: 1 mm/h en la celda o sus vecinas
+        return cv2.dilate(r.astype("f4"), np.ones((3, 3)))[y, x] >= 1
+    f = flow(bts[-10:-6])
+    pred = np.array([storm(advect(rain[-7], f, k)) for k in range(1, 7)])
+    seen = np.array([storm(r) for r in rain[-6:]])
+    calm = ~storm(rain[-7])
+    p, o = pred.any(0) & calm, seen.any(0) & calm
+    err = np.abs(pred.argmax(0) - seen.argmax(0))[p & o] * 10
+    return [int((p & o).sum()), int((p & ~o).sum()), int((~p & o).sum()), int(err.sum())]
+
+
+def update_scores(out, score, t):
+    """Suma por día en aciertos.json. El archivo anterior viene de la caché o de la web publicada."""
+    path, last = out / "aciertos.json", t.isoformat()
+    if path.exists():
+        d = json.loads(path.read_text())
+    else:
+        r = requests.get("https://julianmmz.github.io/seviene/data/aciertos.json", timeout=20)
+        if r.status_code != 404:
+            r.raise_for_status()
+        d = r.json() if r.ok else {"ultima": "", "dias": {}}
+    if score and last > d["ultima"]:
+        day = f"{t - dt.timedelta(hours=3):%Y-%m-%d}"
+        d["dias"][day] = [a + b for a, b in zip(d["dias"].get(day, [0] * 5), [1, *score])]
+        d["dias"] = dict(sorted(d["dias"].items())[-60:])
+        d["ultima"] = last
+    path.write_text(json.dumps(d, separators=(",", ":")))
+
+
 def png(r):
     """mm/h -> un byte por celda: 30·log2(1+r)."""
     code = np.clip(np.round(30 * np.log2(1 + r)), 0, 255).astype("u1")
@@ -200,6 +243,11 @@ def main(out):
     # Autoevaluación: pronosticar la última imagen con lo que se sabía 60 min antes.
     past = advect(rain[-7], flow(bts[-10:-6]), 6) if len(bts) >= 10 else None
     check = {"lead": 60, "csi": csi(past, rain[-1]), "persist": csi(rain[-7], rain[-1])} if past is not None else None
+    score = alarm_score(bts, rain, times, out)
+    try:
+        update_scores(out, score, times[-1])
+    except Exception as e:  # medir no puede frenar la actualización
+        print("no se pudo guardar la medición:", e)
     # El barrido llega a estas latitudes unos 7 minutos después de empezar.
     t0 = times[-1] + dt.timedelta(minutes=7)
     frames = [{"t": round((t - times[-1]).total_seconds() / 60), "png": png(r)} for t, r in zip(times[-PAST:], rain[-PAST:])]
@@ -222,7 +270,7 @@ def main(out):
     for name, d in (("ahora.json", data), ("smn.json", ft_w.result())):
         (out / name).write_text(json.dumps(d, separators=(",", ":")))
         print(name, (out / name).stat().st_size // 1024, "KB")
-    print("imagen", t0, "rayos", len(data["lightning"]), data["flashes"], "autoevaluación", check)
+    print("imagen", t0, "rayos", len(data["lightning"]), data["flashes"], "autoevaluación", check, "alarmas", score)
     return bts, rain, times
 
 

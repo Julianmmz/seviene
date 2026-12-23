@@ -18,4 +18,6 @@ Correr en local:
   daba más de 80 % de falsas alarmas; por eso se exige que haya rayos cerca.
 - Los avisos con la app cerrada son para uso personal: la app genera un código que se guarda como secreto
   `AVISOS` del repositorio (`AVISOS_2` para un segundo dispositivo), y `avisos/enviar.js` los manda en cada actualización. Dependen de la puntualidad del cron de GitHub.
+- `web/data/aciertos.json` suma por día [mediciones, avisos cumplidos, falsos, tormentas sin aviso, error en minutos].
+  La verdad de referencia es el propio satélite (nube fría con rayos), no lluvia medida en el suelo.
 - Radares del SMN: requieren autorización. Al tenerla, reemplazan a `rain` en `build.py`.

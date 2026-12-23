@@ -64,7 +64,6 @@ function draw() {
   $('favs').replaceChildren(...favs.map(f => { const s = say(look(f)); const b = el('button', {className: s.s === 'tormenta' ? 'st' : ''}, el('b', {textContent: f.n}), el('span', {textContent: s.short})); b.onclick = () => go(f); return b }));
   if (!favs.length) $('favs').append(el('p', {className: 'soft', textContent: 'Tocá el corazón para guardar el lugar que estás viendo.'}));
   $('run').textContent = `${hm(new Date(M.run))} del ${weekday(new Date(M.run))}`;
-  $('chk').textContent = D.check?.csi != null ? `Autoevaluación: el pronóstico hecho 1 hora antes coincidió en un ${Math.round(D.check.csi * 100)} % con las tormentas que después vio el satélite (suponer que no se mueven: ${Math.round(D.check.persist * 100)} %).` : '';
 }
 const detail = q => `${weekday(q.d)} ${hourOf(q.d)} a ${(hourOf(q.d) + 1) % 24} h: ${q.v < .1 ? 'sin lluvia' : q.v < 1 ? 'menos de 1 mm' : Math.round(q.v) + ' mm'}`.replace(/^./, c => c.toUpperCase());
 function go(p, fly = true) { P = p; store.set('actual', p); sel = 0; $('hrs').scrollLeft = 0; pin.setLatLng([p.a, p.o]); if (fly) map.setView([p.a, p.o], Math.max(map.getZoom(), 7)); draw() }
@@ -131,9 +130,26 @@ async function check() {
   if (!cfg.on || !D || stale()) return;
   for (const p of favs) if (due(p, cfg) && Date.now() - (alerted[p.n] || 0) > 2 * 36e5) {
     const s = say(look(p));
-    try { const g = await navigator.serviceWorker.ready; await g.showNotification(`${p.n}: ${s.h.toLowerCase()}`, {body: s.p, icon: 'icono.svg', tag: p.n}); alerted[p.n] = Date.now() } catch { $('an').textContent = 'No pude mostrar el aviso. Revisá el permiso de notificaciones del navegador.' }
+    try { const g = await navigator.serviceWorker.ready, d = {t: `${p.n}: ${s.h.toLowerCase()}`, b: s.p, tag: p.n}; await g.showNotification(d.t, await Bd.preparar(d)); mine(); alerted[p.n] = Date.now() } catch { $('an').textContent = 'No pude mostrar el aviso. Revisá el permiso de notificaciones del navegador.' }
   }
 }
+
+// ---------- aciertos ----------
+const de10 = (a, n) => `${Math.round(a / n * 10)} de cada 10`;
+async function scores() {
+  const r = await fetch('data/aciertos.json', {cache: 'no-cache'}); if (!r.ok) throw Error(r.status);
+  const dias = Object.entries((await r.json()).dias).slice(-7), [n, a, b, c, e] = dias.reduce((s, [, v]) => s.map((x, i) => x + v[i]), [0, 0, 0, 0, 0]);
+  const pocos = n < 100 || a + b < 100; // menos de un día de mediciones no alcanza para prometer nada
+  $('ac').textContent = a + b && a + c ? `Se cumplieron ${de10(a, a + b)} avisos a 1 hora, y avisó ${de10(a, a + c)} tormentas.` : 'Todavía no hubo tormentas para medir.';
+  $('ad').textContent = `${pocos ? 'Recién empieza a medir, puede cambiar mucho. ' : ''}${a ? `La hora de llegada erró ${Math.round(e / a)} minutos en promedio. ` : ''}${n} ${n === 1 ? 'medición' : 'mediciones'} en los últimos 7 días sobre localidades de todo el país, comparando con lo que después vio el satélite, no con lluvia en el suelo.`;
+}
+async function mine() {
+  const l = await Bd.todos(), si = l.filter(a => a.r === 'si').length, n = l.filter(a => a.r).length;
+  $('mis').hidden = !l.length; $('mt').textContent = n ? `Llovió en ${si} de los ${n} que respondiste. Queda guardado solo en este dispositivo.` : 'Tus respuestas dicen si sirve donde vos estás. Quedan solo en este dispositivo.';
+  $('ml').replaceChildren(...l.slice(0, 8).map(a => { const d = new Date(a.cuando);
+    return el('div', {}, el('span', {textContent: `${a.t} (${weekday(d)} ${hm(d)})`}), ...[['si', 'Sí'], ['no', 'No']].map(([v, t]) => { const b = el('button', {textContent: t, ariaLabel: `${t}, ${a.t}`}); b.setAttribute('aria-pressed', a.r === v); b.onclick = () => Bd.responder(a.id, a.r === v ? null : v).then(mine); return b })) }));
+}
+addEventListener('visibilitychange', () => document.hidden || mine().catch(() => {}));
 
 // ---------- controles ----------
 const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -152,7 +168,7 @@ const stop = () => { clearInterval(timer); timer = 0; $('pi').setAttribute('d', 
 $('pl').onclick = () => { if (timer) return stop(); $('pi').setAttribute('d', 'M8 5v14M16 5v14'); $('pl').ariaLabel = 'Pausar'; if (fi === 18) fi = -1; timer = setInterval(() => fi >= D.frames.length - 1 ? stop() : frame(fi + 1), 450) };
 $('ps').oninput = e => { stop(); frame(+e.target.value) };
 
-async function refresh() { await load(); layers(); $('ps').max = D.frames.length - 1; frame(D.frames.findIndex(f => f.t === 0)); draw(); check() }
+async function refresh() { await load(); layers(); $('ps').max = D.frames.length - 1; frame(D.frames.findIndex(f => f.t === 0)); draw(); check(); mine().catch(() => {}); scores().catch(() => $('ac').textContent = 'Todavía no hay mediciones.') }
 (async () => {
   bell(); if (location.protocol === 'https:' || location.hostname === 'localhost') navigator.serviceWorker?.register('sw.js').catch(() => {});
   fetch('data/mapa.json').then(r => r.json()).then(g => L.geoJSON(g, {interactive: false, style: f => ({className: f.properties.ar ? 'ar' : 'ot', weight: 1, fillOpacity: 1})}).addTo(map));

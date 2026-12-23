@@ -29,6 +29,8 @@ jobs:
         with: {python-version: "3.12", cache: pip, cache-dependency-path: collector/requirements.txt}
       - uses: actions/cache@v4
         with: {path: web/data/smn.json, key: "smn-${{ github.run_id }}", restore-keys: smn-}
+      - uses: actions/cache@v4
+        with: {path: web/data/aciertos.json, key: "aciertos-${{ github.run_id }}", restore-keys: aciertos-}
       - run: pip install -r collector/requirements.txt
       - run: python collector/build.py
       - run: npm ci --prefix avisos --no-audit --no-fund

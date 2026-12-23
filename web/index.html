@@ -62,6 +62,8 @@ summary{min-height:32px;font-weight:500;cursor:pointer}details p{margin-top:8px}
 #play input{width:100%;height:30px;accent-color:var(--rain);margin:0}#play output{font-weight:500}
 #key{position:absolute;z-index:900;right:12px;top:12px;background:var(--bg);border-radius:12px;padding:8px 12px;font-size:13px;display:flex;gap:12px;box-shadow:0 2px 8px #0003}
 #key span{display:flex;align-items:center;gap:6px}#key i{width:26px;height:10px;border-radius:3px;background:linear-gradient(90deg,#86b2ff,#2b5fe3,#101f7a)}#key .z{width:9px;height:9px;border-radius:50%;background:#ffc400;border:1px solid #5a4300}
+#ml div{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}#ml span{flex:1;font-size:14px}
+#ml button{min-width:52px;height:44px;border:1px solid var(--edge);border-radius:22px;background:none}#ml [aria-pressed=true]{background:var(--ink);color:var(--bg)}
 [hidden]{display:none!important}
 @media(max-width:760px){html,body{height:auto}body{display:flex;flex-direction:column;overflow:visible}main{display:contents}#top{order:0}#old{order:1}#ans{order:2}#mapw{order:3;height:62vh;min-height:380px}section{order:4}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -82,13 +84,16 @@ summary{min-height:32px;font-weight:500;cursor:pointer}details p{margin-top:8px}
 <details><summary>Avisos con la app cerrada (uso personal)</summary>
 <p class="soft">Hace falta ser dueño del repositorio en GitHub. Generá el código en el dispositivo que va a recibir los avisos y guardalo en GitHub, en <a href="https://github.com/Julianmmz/seviene/settings/secrets/actions/new" style="color:inherit">un secreto nuevo</a> llamado <b>AVISOS</b>, o <b>AVISOS_2</b> si es tu segundo dispositivo. No lo compartas: incluye tus lugares.</p>
 <button class="go" id="gen">Generar código</button><textarea id="cod" readonly hidden aria-label="Código de avisos" rows="3" style="width:100%;font-size:16px"></textarea><button class="go" id="cop" hidden>Copiar código</button><p class="soft" id="gm" aria-live="polite"></p></details></section>
+<section><h2>¿Acierta?</h2><p id="ac"></p><p class="soft" id="ad" style="margin-top:6px"></p>
+<div id="mis" hidden><h2 style="margin-top:18px">Tus avisos: ¿llovió?</h2><p class="soft" id="mt"></p><div id="ml"></div></div></section>
 <section><details><summary>De dónde salen los datos</summary>
 <p class="soft"><b>Tormentas:</b> nubes muy frías con rayos, vistas por el satélite GOES-19 (NOAA) cada 10 minutos, y proyectadas según cómo se vienen moviendo. No es radar: puede no ver lloviznas ni lluvias sin rayos.</p>
 <p class="soft"><b>Lluvia por hora:</b> modelo WRF del Servicio Meteorológico Nacional (CC BY 2.5 AR), datos procesados. Corrida: <span id="run"></span>.</p>
-<p class="soft" id="chk"></p><p class="soft">No reemplaza los <a href="https://www.smn.gob.ar/alertas" style="color:inherit">alertas oficiales del SMN</a>.</p></details></section>
+<p class="soft">No reemplaza los <a href="https://www.smn.gob.ar/alertas" style="color:inherit">alertas oficiales del SMN</a>.</p></details></section>
 </main>
 <div id="mapw"><div id="map"></div><div id="key"><span><i></i>Tormenta</span><span><i class="z"></i>Rayos</span></div>
 <div id="play"><button class="ib" id="pl" aria-label="Reproducir"><svg viewBox="0 0 24 24"><path id="pi" d="M8 5l11 7-11 7z"/></svg></button><div><output id="po" for="ps"></output><input id="ps" type="range" min="0" max="18" value="6" aria-label="Momento del mapa"></div></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="logica.js"></script>
+<script src="bd.js"></script>
 <script src="app.js"></script></body></html>
