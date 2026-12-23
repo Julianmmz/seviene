@@ -7,8 +7,9 @@ const dayKey = d => new Intl.DateTimeFormat('en-CA', {timeZone: TZ}).format(d);
 const weekday = d => new Intl.DateTimeFormat('es-AR', {timeZone: TZ, weekday: 'long'}).format(d);
 const mm = c => 2 ** (c / 30) - 1, merc = a => Math.asinh(Math.tan(a * Math.PI / 180));
 const STALE = 45; // minutos: más viejo que esto ya no es "ahora"
+const clave = p => p.a.toFixed(2) + ',' + p.o.toFixed(2);
 const POR = {1: 'amarilla', 2: 'naranja', 3: 'roja'};
-function con(D, M, A = {items: []}) {
+function con(D, M, A = {items: []}, X = {}) { // X: otros modelos por lugar, ver modelos() en app.js
 const age = () => (Date.now() - D.time) / 6e4, stale = () => age() > STALE;
 const now = () => stale() ? D.time : new Date(); // con datos viejos todo se cuenta desde la hora de la imagen
 const cell = (a, o, w, h) => { const [s, l, n, e] = D.bounds; return [Math.floor((o - l) / (e - l) * w), Math.floor((merc(n) - merc(a)) / (merc(n) - merc(s)) * h)] };
@@ -46,8 +47,14 @@ function look(p) {
   if (Math.hypot(e, n) > 8) out.from = compass(-e, -n);
   const [mx, my] = cell(p.a, p.o, M.w, M.h), h0 = Math.max(0, Math.floor((now() - M.start) / 36e5));
   for (let i = h0; i < M.hours; i++) out.hrs.push({d: new Date(+M.start + i * 36e5), v: mm(M.code[(i * M.h + my) * M.w + mx]), w: M.viento?.[((i / 3 | 0) * M.h + my) * M.w + mx]});
+  const otros = X[clave(p)];
+  for (const q of out.hrs) { // cuántos modelos ven lluvia en esa hora, contando el del SMN
+    const m = otros?.[q.d / 1000 + 3600], l = [q.v, ...(m?.l ?? [])];
+    Object.assign(q, {smn: q.v, de: l.length, si: l.filter(v => v >= .5).length, v: l.reduce((a, b) => a + b) / l.length, g: m?.g});
+    q.llueve = q.si * 2 >= q.de && q.si > 0;
+  }
   out.of = oficial(p);
-  out.next = out.hrs.find(q => q.v >= .5);
+  out.next = out.hrs.find(q => q.llueve);
   return out;
 }
 const compass = (e, n) => ['norte', 'noreste', 'este', 'sudeste', 'sur', 'sudoeste', 'oeste', 'noroeste'][Math.round(Math.atan2(e, n) / (Math.PI / 4) + 8) % 8];
@@ -56,8 +63,8 @@ const dur = m => m < 55 ? `${round5(m)} minutos` : m < 75 ? '1 hora' : m < 105 ?
 const when = d => { const t = now(), k = dayKey(d), h = hourOf(d), a = h === 1 ? 'a la 1' : `a las ${h}`; return (k === dayKey(t) ? 'hoy' : k === dayKey(new Date(+t + 864e5)) ? 'mañana' : 'el ' + weekday(d)) + ' ' + a };
 function say(r) {
   if (!r.in) return {s: '', h: 'Ese lugar queda fuera del mapa', p: 'Por ahora cubre Argentina y alrededores.', short: 'sin datos'};
-  const strong = r.peak >= 30 ? 'Tormenta fuerte' : 'Tormenta', smn = r.next && `El SMN prevé lluvia ${when(r.next.d)}.`;
-  const odds = r.hrs.slice(0, 3).some(q => q.v >= .5) ? '' : ' El modelo del SMN no la muestra: lo que se ve es satélite y rayos.';
+  const strong = r.peak >= 30 ? 'Tormenta fuerte' : 'Tormenta', varios = r.hrs[0]?.de > 1, smn = r.next && (varios ? `Lluvia ${when(r.next.d)}, según ${r.next.si} de ${r.next.de} modelos.` : `El SMN prevé lluvia ${when(r.next.d)}.`);
+  const odds = r.hrs.slice(0, 3).some(q => q.smn >= .5) ? '' : ' El modelo del SMN no la muestra: lo que se ve es satélite y rayos.';
   const acp = r.of?.acp, smnp = acp && `Aviso del SMN hasta las ${hm(new Date(acp.to))}: ${frase(acp.txt)}.`;
   if (acp) { // lo oficial manda: lo emite un meteorólogo mirando el radar
     const cuando = r.arrive == null ? '' : r.arrive < 8 ? ' ahora' : ` en ${r.arrive < 55 ? 'unos ' : ''}${dur(r.arrive)}`;
@@ -67,9 +74,9 @@ function say(r) {
   if (r.arrive != null) return {s: 'tormenta', h: `${strong} en ${r.arrive < 55 ? 'unos ' : ''}${dur(r.arrive)}`,
     p: `${r.end ? `Duraría cerca de ${dur(r.end - r.arrive)}.` : 'Todavía no se ve cuándo termina.'}${r.from ? ` Viene del ${r.from}.` : ''} Confianza ${r.arrive <= 40 ? 'media' : 'baja, puede desviarse'}.` + odds, short: `tormenta en ${dur(r.arrive)}`};
   const near = r.near && `Hay una a ${r.near.km} km al ${r.near.dir}, pero no viene hacia acá.`, rain = r.next && r.next.d <= now();
-  if (rain) return {s: 'lluvia', h: 'Puede estar lloviendo', p: `Lo indica el modelo del SMN para esta hora. ${near || 'No hay tormentas con rayos cerca.'}`, short: 'posible lluvia'};
-  if (r.next && r.next.d - now() < 3 * 36e5) return {s: 'lluvia', h: `Lluvia posible ${when(r.next.d)}`, p: near || 'Lo prevé el modelo del SMN. No hay tormentas con rayos cerca.', short: `posible ${when(r.next.d)}`};
-  return {s: '', h: 'Sin tormentas en las próximas 2 horas', p: [near, smn || 'El SMN no prevé lluvia en los próximos dos días.'].filter(Boolean).join(' '), short: r.next ? `lluvia ${when(r.next.d)}` : 'sin lluvia a la vista'};
+  if (rain) return {s: 'lluvia', h: 'Puede estar lloviendo', p: `${varios ? `Lo indican ${r.next.si} de ${r.next.de} modelos` : 'Lo indica el modelo del SMN'} para esta hora. ${near || 'No hay tormentas con rayos cerca.'}`, short: 'posible lluvia'};
+  if (r.next && r.next.d - now() < 3 * 36e5) return {s: 'lluvia', h: `Lluvia posible ${when(r.next.d)}`, p: near || (varios ? `Lo prevén ${r.next.si} de ${r.next.de} modelos.` : 'Lo prevé el modelo del SMN.') + ' No hay tormentas con rayos cerca.', short: `posible ${when(r.next.d)}`};
+  return {s: '', h: 'Sin tormentas en las próximas 2 horas', p: [near, smn || (varios ? 'La mayoría de los modelos no ve lluvia en los próximos dos días.' : 'El SMN no prevé lluvia en los próximos dos días.')].filter(Boolean).join(' '), short: r.next ? `lluvia ${when(r.next.d)}` : 'sin lluvia a la vista'};
 }
 
 function due(p, cfg, r = look(p), t = now()) { // ¿corresponde avisar?
@@ -79,5 +86,5 @@ function due(p, cfg, r = look(p), t = now()) { // ¿corresponde avisar?
 }
 return {look, say, due, oficial, now, stale, cell};
 }
-globalThis.Logica = {con, POR, hm, hourOf, weekday, mm, merc, STALE};
+globalThis.Logica = {con, clave, POR, hm, hourOf, weekday, mm, merc, STALE};
 }

@@ -1,5 +1,5 @@
 {
-const $ = i => document.getElementById(i), {hm, hourOf, weekday, mm, merc, STALE, POR} = Logica;
+const $ = i => document.getElementById(i), {hm, hourOf, weekday, mm, merc, STALE, POR, clave} = Logica;
 const store = {get(k, d) { try { return JSON.parse(localStorage.getItem('seviene-' + k)) ?? d } catch { return d } }, set(k, v) { try { localStorage.setItem('seviene-' + k, JSON.stringify(v)) } catch {} }};
 const CITIES = [['Buenos Aires', -34.61, -58.44], ['Rosario', -32.95, -60.65], ['Córdoba', -31.42, -64.18], ['Mendoza', -32.89, -68.85], ['Tucumán', -26.83, -65.2], ['Salta', -24.79, -65.41], ['Santa Fe', -31.63, -60.7], ['Resistencia', -27.45, -58.99], ['Posadas', -27.37, -55.9], ['Mar del Plata', -38, -57.56], ['Bahía Blanca', -38.72, -62.27], ['Neuquén', -38.95, -68.06], ['Santa Rosa', -36.62, -64.29], ['Bariloche', -41.13, -71.31], ['Comodoro Rivadavia', -45.86, -67.48], ['Río Gallegos', -51.62, -69.22], ['Ushuaia', -54.8, -68.3], ['San Juan', -31.54, -68.53], ['La Rioja', -29.41, -66.86], ['Paraná', -31.73, -60.53]]
   .map(([n, a, o]) => ({n, a, o}));
@@ -35,9 +35,24 @@ async function load() {
   if (m.wind) { m.viento = await pixels(m.wind, m.w, m.h * Math.ceil(m.hours / 3)); delete m.wind }
   A = await fetch('data/alertas.json', {cache: 'no-cache'}).then(r => r.ok ? r.json() : null).catch(() => null) || {time: 0, items: []};
   D?.frames.forEach(f => URL.revokeObjectURL(f.url));
-  D = d; M = m; ({look, say, due, oficial, now, stale, cell} = Logica.con(D, M, A));
+  D = d; M = m; ({look, say, due, oficial, now, stale, cell} = Logica.con(D, M, A, X));
 }
 
+// Otros modelos del tiempo (Open-Meteo). Si no responde, la app sigue solo con el del SMN.
+const X = {}, MODELOS = ['ecmwf_ifs025', 'gfs_seamless', 'icon_seamless', 'gem_seamless'], pedido = {};
+async function modelos() {
+  const l = [P, ...favs].filter((p, i, t) => Date.now() - (pedido[clave(p)] || 0) > 36e5 && t.findIndex(q => clave(q) === clave(p)) === i).slice(0, 11);
+  if (!l.length) return;
+  l.forEach(p => pedido[clave(p)] = Date.now());
+  try {
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${l.map(p => p.a.toFixed(2))}&longitude=${l.map(p => p.o.toFixed(2))}&hourly=precipitation,wind_gusts_10m&models=${MODELOS}&forecast_hours=60&timeformat=unixtime&timezone=GMT`);
+    if (!r.ok) throw Error(r.status);
+    [await r.json()].flat().forEach((d, i) => { const h = d.hourly, num = v => typeof v === 'number';
+      X[clave(l[i])] = Object.fromEntries(h.time.map((t, j) => { const g = MODELOS.map(m => h['wind_gusts_10m_' + m]?.[j]).filter(num).sort((a, b) => a - b);
+        return [t, {l: MODELOS.map(m => h['precipitation_' + m]?.[j]).filter(num), g: g.length ? Math.round(g[g.length >> 1]) : null}] })) });
+    if (D) draw();
+  } catch (e) { console.warn('otros modelos:', e.message); l.forEach(p => pedido[clave(p)] = Date.now() - 30 * 6e4) } // reintenta en media hora
+}
 let look, say, due, oficial, now, stale, cell;
 
 // ---------- pantalla ----------
@@ -62,7 +77,7 @@ function draw() {
   const lh = $('hrs').scrollLeft;
   $('hrs').replaceChildren(...r.hrs.map((q, i) => {
     const bar = el('i'); bar.style.height = q.v < .1 ? '0' : Math.max(4, q.v / top * 100) + '%';
-    const h = hourOf(q.d), b = el('button', {ariaLabel: detail(q)}, el('span', {className: 'b'}, bar), el('small', {textContent: h === 0 ? weekday(q.d).slice(0, 3) : h % 3 ? '' : h}));
+    if (q.de > 1) bar.style.opacity = .3 + .7 * q.si / q.de; const h = hourOf(q.d), b = el('button', {ariaLabel: detail(q)}, el('span', {className: 'b'}, bar), el('small', {textContent: h === 0 ? weekday(q.d).slice(0, 3) : h % 3 ? '' : h}));
     b.setAttribute('aria-pressed', i === sel); b.onclick = b.onpointerenter = () => { sel = i; $('hd').textContent = detail(q);[...$('hrs').children].forEach((c, j) => c.setAttribute('aria-pressed', j === i)) };
     return b;
   })); $('hrs').scrollLeft = lh;
@@ -72,8 +87,8 @@ function draw() {
   if (!favs.length) $('favs').append(el('p', {className: 'soft', textContent: 'Tocá el corazón para guardar el lugar que estás viendo.'}));
   $('run').textContent = `${hm(new Date(M.run))} del ${weekday(new Date(M.run))}`;
 }
-const detail = q => `${weekday(q.d)} ${hourOf(q.d)} a ${(hourOf(q.d) + 1) % 24} h: ${q.v < .1 ? 'sin lluvia' : q.v < 1 ? 'menos de 1 mm' : Math.round(q.v) + ' mm'}${q.w ? `, viento hasta ${q.w} km/h` : ''}`.replace(/^./, c => c.toUpperCase());
-function go(p, fly = true) { P = p; store.set('actual', p); sel = 0; $('hrs').scrollLeft = 0; pin.setLatLng([p.a, p.o]); if (fly) map.setView([p.a, p.o], Math.max(map.getZoom(), 7)); draw() }
+const detail = q => `${weekday(q.d)} ${hourOf(q.d)} a ${(hourOf(q.d) + 1) % 24} h: ${q.v < .1 ? 'sin lluvia' : q.v < 1 ? 'menos de 1 mm' : Math.round(q.v) + ' mm'}${q.de > 1 && q.si ? `, la ve${q.si > 1 ? 'n' : ''} ${q.si} de ${q.de} modelos` : ''}${q.g ? `, ráfagas de ${q.g} km/h` : q.w ? `, viento hasta ${q.w} km/h` : ''}`.replace(/^./, c => c.toUpperCase());
+function go(p, fly = true) { P = p; store.set('actual', p); sel = 0; $('hrs').scrollLeft = 0; pin.setLatLng([p.a, p.o]); if (fly) map.setView([p.a, p.o], Math.max(map.getZoom(), 7)); draw(); modelos() }
 function frame(i) {
   fi = i; const f = D.frames[i]; $('ps').value = i; overlay.setUrl(f.url);
   const t = hm(new Date(+D.time + f.t * 6e4)); $('po').textContent = f.t < 0 ? `${t}, lo que pasó` : f.t === 0 ? `${t}, última imagen` : `${t}, pronóstico a ${f.t} min`;
@@ -177,7 +192,7 @@ const stop = () => { clearInterval(timer); timer = 0; $('pi').setAttribute('d', 
 $('pl').onclick = () => { if (timer) return stop(); $('pi').setAttribute('d', 'M8 5v14M16 5v14'); $('pl').ariaLabel = 'Pausar'; if (fi === 18) fi = -1; timer = setInterval(() => fi >= D.frames.length - 1 ? stop() : frame(fi + 1), 450) };
 $('ps').oninput = e => { stop(); frame(+e.target.value) };
 
-async function refresh() { await load(); layers(); $('ps').max = D.frames.length - 1; frame(D.frames.findIndex(f => f.t === 0)); draw(); check(); mine().catch(() => {}); scores().catch(() => $('ac').textContent = 'Todavía no hay mediciones.') }
+async function refresh() { await load(); layers(); $('ps').max = D.frames.length - 1; frame(D.frames.findIndex(f => f.t === 0)); draw(); modelos(); check(); mine().catch(() => {}); scores().catch(() => $('ac').textContent = 'Todavía no hay mediciones.') }
 (async () => {
   bell(); if (location.protocol === 'https:' || location.hostname === 'localhost') navigator.serviceWorker?.register('sw.js').catch(() => {});
   fetch('data/mapa.json').then(r => r.json()).then(g => L.geoJSON(g, {interactive: false, style: f => ({className: f.properties.ar ? 'ar' : 'ot', weight: 1, fillOpacity: 1})}).addTo(map));

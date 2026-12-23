@@ -15,6 +15,7 @@ Correr en local:
     python -m http.server -d web
 
 ## Límites conocidos
+- Los modelos de Open-Meteo son gratis solo para uso no comercial.
 - Sin radar: marca tormentas con rayos, no lloviznas. Medido contra radar en el noreste, el infrarrojo solo
   daba más de 80 % de falsas alarmas; por eso se exige que haya rayos cerca.
 - Los avisos con la app cerrada son para uso personal: la app genera un código que se guarda como secreto
