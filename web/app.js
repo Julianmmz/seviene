@@ -35,7 +35,7 @@ async function load() {
   if (m.wind) { m.viento = await pixels(m.wind, m.w, m.h * Math.ceil(m.hours / 3)); delete m.wind }
   A = await fetch('data/alertas.json', {cache: 'no-cache'}).then(r => r.ok ? r.json() : null).catch(() => null) || {time: 0, items: []};
   D?.frames.forEach(f => URL.revokeObjectURL(f.url));
-  D = d; M = m; ({look, say, due, oficial, now, stale, cell} = Logica.con(D, M, A, X));
+  D = d; M = m; ({look, say, due, oficial, salir, now, stale, cell} = Logica.con(D, M, A, X));
 }
 
 // Otros modelos del tiempo (Open-Meteo). Si no responde, la app sigue solo con el del SMN.
@@ -53,7 +53,7 @@ async function modelos() {
     if (D) draw();
   } catch (e) { console.warn('otros modelos:', e.message); l.forEach(p => pedido[clave(p)] = Date.now() - 30 * 6e4) } // reintenta en media hora
 }
-let look, say, due, oficial, now, stale, cell;
+let look, say, due, oficial, salir, now, stale, cell;
 
 // ---------- pantalla ----------
 const el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e };
@@ -62,6 +62,10 @@ function draw() {
   $('ans').dataset.s = t.s; $('where').textContent = P.n; $('h').textContent = t.h; $('sub').textContent = t.p;
   $('old').hidden = !stale();
   if (stale()) $('old').textContent = `Imagen de las ${hm(D.time)} del ${weekday(D.time)}. Todo se cuenta desde esa hora: no es el estado actual.`;
+  const g = stale() ? null : salir(r, +$('sm').value);
+  $('sh').textContent = g ? g.h : 'No puedo decirte ahora'; $('sp').textContent = g ? g.p : 'Los datos están viejos o el lugar queda fuera del mapa.';
+  $('st').hidden = $('sk').hidden = !g;
+  if (g) $('st').replaceChildren(...g.tramos.map((x, i) => { const b = el('span', {title: `${hm(x.d)}: ${x.por}`}, el('i', {className: 's' + x.s}), el('small', {textContent: i % 4 ? '' : hm(x.d)})); return b })), $('st').setAttribute('aria-label', g.h + '. ' + g.p);
   const al = r.of?.alertas ?? [], sin = Date.now() - new Date(A.time) > 6e4 * 60 && !stale();
   $('al').hidden = !al.length && !sin;
   $('al').replaceChildren(...al.map(i => { const d = new Date(i.from), f = new Date(i.to), dia = x => x.toDateString() === now().toDateString() ? '' : ' del ' + weekday(x);
@@ -181,6 +185,7 @@ async function mine() {
 addEventListener('visibilitychange', () => document.hidden || mine().catch(() => {}));
 
 // ---------- controles ----------
+$('sm').value = store.get('salida', '60'); $('sm').onchange = e => { store.set('salida', e.target.value); if (D) draw() };
 const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 $('q').oninput = () => {
   const q = plain($('q').value.trim()); $('res').hidden = q.length < 2; if (q.length < 2) return;
@@ -206,5 +211,5 @@ async function refresh() { await load(); layers(); $('ps').max = D.frames.length
   try { await refresh() } catch (e) { console.error(e); $('h').textContent = 'No pude cargar los datos'; $('sub').textContent = 'Revisá la conexión y volvé a abrir la app.' }
   setInterval(() => refresh().catch(() => {}), 5 * 6e4);
 })();
-window.seviene = {get look() { return look }, get say() { return say }, get due() { return due }, set P(p) { go(p) }, get D() { return D }};
+window.seviene = {get look() { return look }, get say() { return say }, get due() { return due }, get salir() { return salir }, set P(p) { go(p) }, get D() { return D }};
 }

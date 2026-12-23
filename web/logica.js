@@ -13,6 +13,37 @@ function con(D, M, A = {items: []}, X = {}) { // X: otros modelos por lugar, ver
 const age = () => (Date.now() - D.time) / 6e4, stale = () => age() > STALE;
 const now = () => stale() ? D.time : new Date(); // con datos viejos todo se cuenta desde la hora de la imagen
 const cell = (a, o, w, h) => { const [s, l, n, e] = D.bounds; return [Math.floor((o - l) / (e - l) * w), Math.floor((merc(n) - merc(a)) / (merc(n) - merc(s)) * h)] };
+// ---------- cuándo salir
+const MEDIA = 30 * 6e4;
+/** Próximas 12 horas en tramos de 30 minutos: 0 sin lluvia a la vista, 1 en duda, 2 lluvia o tormenta.
+ *  Busca el primer hueco de `mins` minutos. r es el resultado de look(). */
+function salir(r, mins, t = now()) {
+  if (!r.in || !r.hrs.length) return null;
+  const t0 = Math.floor(t / MEDIA) * MEDIA, n = Math.ceil(mins / 30), n0 = Math.ceil((+t + mins * 6e4 - t0) / MEDIA); // n0: saliendo ya, el tramo actual está empezado
+  const tramos = [...Array(24)].map((_, i) => {
+    const a = t0 + i * MEDIA, b = a + MEDIA, d = new Date(a), q = r.hrs.find(q => a >= +q.d && a < +q.d + 36e5);
+    if (r.of.acp && a < new Date(r.of.acp.to)) return {d, s: 2, por: 'aviso del SMN'};
+    if (r.tl.some(x => x.v >= 1 && +t + x.t * 6e4 >= a && +t + x.t * 6e4 < b)) return {d, s: 2, por: 'tormenta'};
+    if (!q) return {d, s: 1, por: 'sin datos'};
+    if (q.llueve) return {d, s: 2, por: 'lluvia'};
+    if (q.si) return {d, s: 1, por: `${q.si} de ${q.de} modelos ${q.si > 1 ? 'ven' : 've'} lluvia`};
+    const al = r.of.alertas?.find(x => /tormenta|lluvia/i.test(x.ev) && a < new Date(x.to) && b > new Date(x.from));
+    if (al) return {d, s: 1, por: `alerta ${['', 'amarilla', 'naranja', 'roja'][al.n]} del SMN`};
+    return i === 0 && r.near?.km <= 20 ? {d, s: 1, por: 'tormenta cerca'} : {d, s: 0, por: 'sin lluvia a la vista'};
+  });
+  const hueco = (desde, max) => { for (let i = desde; i + n <= tramos.length; i++) if (tramos.slice(i, i + (i ? n : n0)).every(x => x.s <= max)) return i; return -1 };
+  const fin = i => { const j = tramos.findIndex((x, k) => k > i && x.s === 2); return j < 0 ? null : tramos[j].d };
+  const hasta = f => f ? `Tenés hasta las ${hm(f)}` : 'No se ve lluvia en las 12 horas que siguen';
+  const seguro = hueco(0, 0), i = seguro === 0 ? 0 : hueco(0, 1) === 0 ? 0 : seguro >= 0 ? seguro : hueco(0, 1);
+  if (i < 0) return {tramos, h: 'No veo un buen hueco', p: 'No hay un rato así de largo sin lluvia en las próximas 12 horas.'};
+  const f = fin(i), duda = tramos.slice(i, i + (i ? n : n0)).find(x => x.s === 1), nota = duda ? ` Hay algo de duda: ${duda.por}.` : '';
+  if (i === 0) { // después de la lluvia, ¿cuándo vuelve a haber lugar?
+    const k = f ? hueco(tramos.findIndex(x => +x.d === +f), 0) : -1;
+    if (duda) return {tramos, h: 'Podés salir, con algo de duda', p: `${duda.por[0].toUpperCase() + duda.por.slice(1)}.${seguro > 0 ? ` Más seguro desde las ${hm(tramos[seguro].d)}.` : ''}${f ? ` ${hasta(f)}.` : ''}`};
+    return {tramos, h: 'Podés salir ahora', p: `${hasta(f)}.${k > 0 ? ` Si no llegás, mejor desde las ${hm(tramos[k].d)}.` : ''}`};
+  }
+  return {tramos, h: `Mejor desde las ${hm(tramos[i].d)}`, p: `Antes, ${tramos.slice(0, i).find(x => x.s === 2)?.por ?? 'puede llover'}. ${f ? `Después tenés hasta las ${hm(f)}` : 'Después no se ve lluvia en lo que queda de las 12 horas'}.${nota}`};
+}
 // ---------- alertas oficiales
 const inside = (p, q) => { let c = false; for (let i = 0, j = q.length - 1; i < q.length; j = i++) { const [a, b] = q[i], [d, e] = q[j]; if ((a > p.a) !== (d > p.a) && p.o < (e - b) * (p.a - a) / (d - a) + b) c = !c } return c };
 /** Avisos a corto plazo y alertas del SMN para un lugar, los más graves primero. */
@@ -84,7 +115,7 @@ function due(p, cfg, r = look(p), t = now()) { // ¿corresponde avisar?
   if (r.arrive == null || r.peak < +cfg.a1 || r.arrive > +cfg.a2) return false;
   return !noche;
 }
-return {look, say, due, oficial, now, stale, cell};
+return {look, say, due, oficial, salir, now, stale, cell};
 }
 globalThis.Logica = {con, clave, POR, hm, hourOf, weekday, mm, merc, STALE};
 }
